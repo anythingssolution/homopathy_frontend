@@ -927,6 +927,7 @@ export default function ConsultationPage() {
 
   // Extended History Fields
   const [isExtendedHistoryOpen, setIsExtendedHistoryOpen] = useState(false);
+  const bindExtendedHistoryModalScroll = useLenisNestedScroll();
   const [lifestyleHistory, setLifestyleHistory] = useState(() => parseLifestyleHistory(app?.lifestyle_history));
   const [occupation, setOccupation] = useState<string>(app?.occupation || "");
   const [historyPresentIllness, setHistoryPresentIllness] = useState<string>(
@@ -1862,8 +1863,10 @@ export default function ConsultationPage() {
     if (isExtendedHistoryOpen || isFollowUpChainOpen || showShortcutsModal || selectedAllVisits) {
       const originalOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      window.dispatchEvent(new Event("lenis:stop"));
       return () => {
         document.body.style.overflow = originalOverflow || "";
+        window.dispatchEvent(new Event("lenis:start"));
       };
     }
   }, [isExtendedHistoryOpen, isFollowUpChainOpen, showShortcutsModal, selectedAllVisits]);
@@ -4717,10 +4720,14 @@ export default function ConsultationPage() {
           createPortal(
             <AnimatePresence>
               <div
+                data-lenis-prevent
+                data-lenis-prevent-wheel
                 className="fixed inset-0 z-[9999] flex items-center justify-center bg-gray-900/60 backdrop-blur-md p-4 no-print"
                 onClick={() => setIsExtendedHistoryOpen(false)}
               >
                 <motion.div
+                  data-lenis-prevent
+                  data-lenis-prevent-wheel
                   initial={{ opacity: 0, scale: 0.95, y: 10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -4752,6 +4759,9 @@ export default function ConsultationPage() {
                   </div>
 
                   <div
+                    ref={bindExtendedHistoryModalScroll}
+                    data-lenis-prevent
+                    data-lenis-prevent-wheel
                     className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 h-full min-h-0"
                     style={{ overscrollBehavior: "contain" }}
                     onWheel={(e) => e.stopPropagation()}

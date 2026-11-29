@@ -52,12 +52,22 @@ export function useLenisNestedScroll() {
       startPageScroll();
     };
 
+    const onScroll = () => {
+      if (!frame) {
+        targetTop = element.scrollTop;
+      }
+    };
+
     const onWheel = (event: WheelEvent) => {
       if (element.scrollHeight - element.clientHeight <= 1) return;
 
       event.preventDefault();
       event.stopPropagation();
-      if (!hovering) stopPageScroll();
+      if (!hovering) {
+        hovering = true;
+        targetTop = element.scrollTop;
+        stopPageScroll();
+      }
 
       const limit = maxScroll();
       targetTop = Math.max(0, Math.min(limit, targetTop + getWheelDelta(event)));
@@ -66,12 +76,14 @@ export function useLenisNestedScroll() {
 
     element.addEventListener('pointerenter', onPointerEnter);
     element.addEventListener('pointerleave', onPointerLeave);
+    element.addEventListener('scroll', onScroll, { passive: true });
     element.addEventListener('wheel', onWheel, { passive: false });
 
     cleanupRef.current = () => {
       if (frame) cancelAnimationFrame(frame);
       element.removeEventListener('pointerenter', onPointerEnter);
       element.removeEventListener('pointerleave', onPointerLeave);
+      element.removeEventListener('scroll', onScroll);
       element.removeEventListener('wheel', onWheel);
       startPageScroll();
     };
