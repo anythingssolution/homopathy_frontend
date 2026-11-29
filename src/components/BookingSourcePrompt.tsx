@@ -14,7 +14,7 @@ export default function BookingSourcePrompt({ appointmentId, token, onDone, rece
   context?: 'booking' | 'check-in';
 }) {
   const { i18n } = useTranslation();
-  const mandatory = reception && !editExisting;
+  const mandatory = !editExisting;
   const endpoint = apiUrl || `/api/v1/appointments/${appointmentId}/discovery-source`;
   const [retry, setRetry] = useState(0);
   const sourceOptions = SOURCES;
@@ -92,7 +92,7 @@ export default function BookingSourcePrompt({ appointmentId, token, onDone, rece
       {source === 'OTHER' && <label className="mt-4 block text-xs font-semibold text-slate-500">{hi ? 'कहाँ से पता चला?' : 'Please tell us where'}<textarea aria-label="Other source" maxLength={255} rows={2} value={other} disabled={saving} onChange={e => setOther(e.target.value)} className="mt-2 w-full resize-none rounded-xl border border-slate-200 p-3 text-sm text-slate-700 outline-none focus:border-[#549e9e]"/></label>}
       {error && <div className="mt-3 text-sm text-red-600"><p role="alert">{error}</p>{reception && <button type="button" onClick={() => setRetry(value => value + 1)} className="mt-1 font-bold underline">{hi ? 'फिर कोशिश करें' : 'Retry'}</button>}</div>}
       </div>
-      {mandatory && <p className="px-5 pb-3 text-xs font-semibold text-[#246e70]">{context === 'check-in' ? (hi ? 'इस चेक-इन के लिए मरीज का स्रोत दर्ज करना आवश्यक है।' : 'A patient source answer is required for this check-in.') : (hi ? 'रिसेप्शन बुकिंग के लिए जवाब आवश्यक है।' : 'An answer is required for this reception booking.')}</p>}
+      {mandatory && <p className="px-5 pb-3 text-xs font-semibold text-[#246e70]">{context === 'check-in' ? (hi ? 'इस चेक-इन के लिए मरीज का स्रोत दर्ज करना आवश्यक है।' : 'A patient source answer is required for this check-in.') : (hi ? 'अपॉइंटमेंट बुकिंग के लिए यह जानकारी आवश्यक है।' : 'This answer is required to complete appointment booking.')}</p>}
       <div className="sticky bottom-0 flex items-center gap-3 border-t border-slate-100 bg-white px-5 py-4 sm:px-7">{!mandatory && <button type="button" onClick={onDone} className="flex-1 rounded-full border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-[#549e9e]">{editExisting ? (hi ? 'बंद करें' : 'Close') : (hi ? 'अभी छोड़ें' : 'Skip for now')}</button>}<button type="button" disabled={loading || saving || (mandatory && Boolean(error)) || !source || (source === 'OTHER' && !other.trim())} onClick={save} className="flex flex-1 items-center justify-center gap-2 rounded-full bg-[#549e9e] px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#468686] focus-visible:ring-2 focus-visible:ring-[#246e70] disabled:cursor-not-allowed disabled:opacity-40">{saving ? <LoaderCircle size={16} className="animate-spin"/> : null}{saving ? (hi ? 'सेव हो रहा है…' : 'Saving…') : (hi ? 'जवाब सेव करें' : 'Save Answer')}{!saving && <ChevronRight size={16} className="shrink-0"/>}</button></div>
     </div>
   </div>;

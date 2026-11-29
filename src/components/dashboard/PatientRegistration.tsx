@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import Pagination from '../Pagination';
 import { calculateAgeYearsFromDob, formatAgeValue } from '../../utils/ageDisplay';
+import StateThemeDropdown from '../StateThemeDropdown';
 
 type RegisteredPatient = {
   patient_id: number;
@@ -282,6 +283,14 @@ export default function PatientRegistration() {
       setFormError(t('patient_registration.error_mobile'));
       return;
     }
+    if (!form.address.trim()) {
+      setFormError(t('patient_registration.error_area', 'Area / Mohalla / Colony is required'));
+      return;
+    }
+    if (!form.state_name.trim()) {
+      setFormError(t('patient_registration.error_state', 'State is required'));
+      return;
+    }
     if (form.pincode.trim() && !/^\d{6}$/.test(form.pincode.trim())) {
       setFormError(t('patient_registration.error_pincode'));
       return;
@@ -309,7 +318,7 @@ export default function PatientRegistration() {
           address: form.address.trim() || null,
           ward_no: form.ward_no.trim() || null,
           vidhan_sabha: form.vidhan_sabha.trim() || null,
-         state_name: form.state_name.trim() || null,
+         state_name: form.state_name.trim(),
           pincode: form.pincode.trim() || null,
           city: form.city.trim() || null,
           description: form.description.trim() || null,
@@ -657,9 +666,10 @@ export default function PatientRegistration() {
 
               <label className="block sm:col-span-3">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {t('patient_registration.area')}
+                  {t('patient_registration.area')} <span className="text-red-500">*</span>
                 </span>
                 <input
+                  required
                   value={form.address}
                   onChange={(event) =>
                     setForm((current) => ({ ...current, address: event.target.value }))
@@ -694,12 +704,17 @@ export default function PatientRegistration() {
                 />
               </label>
 
-              <label className="block sm:col-span-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">{t('patient_registration.state_name', 'State')}</span>
-                <input value={form.state_name} maxLength={100}
-                  onChange={(event) => setForm((current) => ({ ...current, state_name: event.target.value }))}
-                  className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]" />
-              </label>
+              <div className="block sm:col-span-2">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  {t('patient_registration.state_name', 'State')} <span className="text-red-500">*</span>
+                </label>
+                <StateThemeDropdown
+                  value={form.state_name}
+                  onChange={(val) => setForm((current) => ({ ...current, state_name: val }))}
+                  buttonClassName="h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E] bg-white"
+                  placeholder={t('patient_registration.select_state', 'Select State')}
+                />
+              </div>
 
               <label className="block sm:col-span-2">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">

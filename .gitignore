@@ -10,4 +10,10 @@ coverage/
 # Generated from src/tv/queue.css before dev/build.
 live-queue-flow-2/styles.css
 
+# Catalogs and SaaS animation assets
+public/ats-catalog/
+public/catalog/
+public/live-queue-saas/
+
+
 

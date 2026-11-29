@@ -343,18 +343,24 @@ export default function ReceptionPatientManagement() {
         payload.family_member_id = editTarget.member.family_member_id;
         payload.relationship = editForm.relationship.trim();
       } else {
+        if (!editForm.area_name.trim()) {
+          throw new Error('Area / Mohalla / Colony is required');
+        }
         if (editForm.pincode.trim() && !/^\d{6}$/.test(editForm.pincode.trim())) {
           throw new Error('Pincode must contain exactly 6 digits');
         }
         if (!editForm.city.trim()) {
           throw new Error('City is required');
         }
+        if (!editForm.state_name.trim()) {
+          throw new Error('State is required');
+        }
         payload.mobile_no = editForm.mobile_no;
         payload.patient_uuid = editForm.patient_uuid.replace(/\s+/g, '').toUpperCase();
-        payload.area_name = editForm.area_name.trim() || null;
+        payload.area_name = editForm.area_name.trim();
         payload.ward_no = editForm.ward_no.trim() || null;
         payload.vidhan_sabha = editForm.vidhan_sabha.trim() || null;
-        payload.state_name = editForm.state_name.trim() || null;
+        payload.state_name = editForm.state_name.trim();
         payload.pincode = editForm.pincode.trim() || null;
         payload.city = editForm.city.trim();
       }
@@ -895,9 +901,10 @@ export default function ReceptionPatientManagement() {
               {!isEditingFamily && (
                 <label className="block sm:col-span-2">
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                    Area / Mohalla / Colony
+                    Area / Mohalla / Colony <span className="text-red-500">*</span>
                   </span>
                   <input
+                    required
                     maxLength={150}
                     value={editForm.area_name}
                     onChange={(event) =>

@@ -1,8 +1,8 @@
-import PatientAddressExtraFields from '../PatientAddressExtraFields';
 import React, { useState, useEffect } from "react";
 import { X, Save, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { calculateAgeYearsFromDob } from "../../utils/ageDisplay";
+import StateThemeDropdown from "../StateThemeDropdown";
 
 interface PatientDetailsEditModalProps {
   isOpen: boolean;
@@ -71,6 +71,14 @@ export default function PatientDetailsEditModal({
     }
   }, [isOpen, patientData]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    window.dispatchEvent(new Event('lenis:stop'));
+    return () => {
+      window.dispatchEvent(new Event('lenis:start'));
+    };
+  }, [isOpen]);
+
   const validate = () => {
     const newErrors: Record<string, string> = {};
     const trimmedName = fullName.trim();
@@ -89,7 +97,9 @@ export default function PatientDetailsEditModal({
       newErrors.mobile_no = "Mobile must be 10 to 15 digits";
     }
     const trimmedArea = areaName.trim();
-    if (trimmedArea.length > 150) {
+    if (!trimmedArea) {
+      newErrors.area_name = "Area / Mohalla / Colony is required";
+    } else if (trimmedArea.length > 150) {
       newErrors.area_name = "Area / Mohalla / Colony must be at most 150 characters";
     }
     if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
@@ -98,6 +108,10 @@ export default function PatientDetailsEditModal({
     const trimmedCity = city.trim();
     if (!trimmedCity || trimmedCity.length > 100) {
       newErrors.city = "City is required";
+    }
+    const trimmedState = extraAddress.state_name.trim();
+    if (!trimmedState) {
+      newErrors.state_name = "State is required";
     }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -129,13 +143,21 @@ export default function PatientDetailsEditModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto p-4">
+    <div
+      data-lenis-prevent
+      data-lenis-prevent-wheel
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 overflow-y-auto"
+    >
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl mx-4 max-h-[90vh] overflow-y-auto">
-        <div className="bg-[#549E9E] px-6 py-4 flex items-center justify-between">
+      <div
+        data-lenis-prevent
+        data-lenis-prevent-wheel
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl mx-4 overflow-hidden flex flex-col max-h-[92vh]"
+      >
+        <div className="bg-[#549E9E] px-6 py-4 flex items-center justify-between shrink-0">
           <h3 className="text-white font-black text-sm uppercase tracking-widest">
             {t("patient_edit.title", "Edit Patient Details")}
           </h3>
@@ -147,159 +169,230 @@ export default function PatientDetailsEditModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-              {t("patient_edit.full_name", "Full Name")} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.full_name ? "border-red-400" : "border-gray-200"}`}
-              disabled={isSaving}
-            />
-            {errors.full_name && (
-              <p className="text-red-500 text-xs mt-1">{errors.full_name}</p>
-            )}
-          </div>
+        <form
+          onSubmit={handleSubmit}
+          data-lenis-prevent
+          data-lenis-prevent-wheel
+          className="p-6 overflow-y-auto space-y-5"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Left Column: Personal Information */}
+            <div className="space-y-4">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#549E9E] border-b border-gray-100 pb-1">
+                Personal Information
+              </div>
 
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-              Area / Mohalla / Colony
-            </label>
-            <input
-              type="text"
-              value={areaName}
-              maxLength={150}
-              onChange={(e) => setAreaName(e.target.value)}
-              className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.area_name ? "border-red-400" : "border-gray-200"}`}
-              disabled={isSaving}
-            />
-            {errors.area_name && <p className="text-red-500 text-xs mt-1">{errors.area_name}</p>}
-          </div>
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  {t("patient_edit.full_name", "Full Name")} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.full_name ? "border-red-400" : "border-gray-200"}`}
+                  disabled={isSaving}
+                />
+                {errors.full_name && (
+                  <p className="text-red-500 text-xs mt-1">{errors.full_name}</p>
+                )}
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                Pincode
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={pincode}
-                onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.pincode ? "border-red-400" : "border-gray-200"}`}
-                disabled={isSaving}
-              />
-              {errors.pincode && <p className="text-red-500 text-xs mt-1">{errors.pincode}</p>}
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  {t("patient_edit.mobile", "Mobile Number")} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={mobileNo}
+                  maxLength={15}
+                  onChange={(e) => setMobileNo(e.target.value.replace(/[^0-9]/g, ""))}
+                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.mobile_no ? "border-red-400" : "border-gray-200"}`}
+                  disabled={isSaving}
+                />
+                {errors.mobile_no && (
+                  <p className="text-red-500 text-xs mt-1">{errors.mobile_no}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  {t("patient_edit.gender", "Gender")} <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={gender.toLowerCase()}
+                  onChange={(e) => setGender(e.target.value)}
+                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.gender ? "border-red-400" : "border-gray-200"}`}
+                  disabled={isSaving}
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="other">Other</option>
+                </select>
+                {errors.gender && (
+                  <p className="text-red-500 text-xs mt-1">{errors.gender}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    {t("patient_edit.age", "Age")} {!dateOfBirth && <span className="text-red-500">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    min={dateOfBirth ? 0 : 1}
+                    max={120}
+                    className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.age ? "border-red-400" : "border-gray-200"}`}
+                    disabled={isSaving}
+                  />
+                  {errors.age && (
+                    <p className="text-red-500 text-xs mt-1">{errors.age}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={dateOfBirth}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => {
+                      setDateOfBirth(e.target.value);
+                      const calculated = calculateAgeYearsFromDob(e.target.value);
+                      if (calculated !== null) setAge(String(calculated));
+                    }}
+                    className="w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] border-gray-200"
+                    disabled={isSaving}
+                  />
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                City <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={city}
-                maxLength={100}
-                onChange={(e) => setCity(e.target.value)}
-                className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.city ? "border-red-400" : "border-gray-200"}`}
-                disabled={isSaving}
-              />
-              {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
+
+            {/* Right Column: Address & Location */}
+            <div className="space-y-4">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#549E9E] border-b border-gray-100 pb-1">
+                Address & Location
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  Area / Mohalla / Colony <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={areaName}
+                  maxLength={150}
+                  onChange={(e) => setAreaName(e.target.value)}
+                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.area_name ? "border-red-400" : "border-gray-200"}`}
+                  disabled={isSaving}
+                />
+                {errors.area_name && <p className="text-red-500 text-xs mt-1">{errors.area_name}</p>}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    City <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={city}
+                    maxLength={100}
+                    onChange={(e) => setCity(e.target.value)}
+                    className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.city ? "border-red-400" : "border-gray-200"}`}
+                    disabled={isSaving}
+                  />
+                  {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    State <span className="text-red-500">*</span>
+                  </label>
+                  <StateThemeDropdown
+                    value={extraAddress.state_name}
+                    onChange={(val) => {
+                      setExtraAddress((current) => ({ ...current, state_name: val }));
+                      if (val.trim()) {
+                        setErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.state_name;
+                          return next;
+                        });
+                      }
+                    }}
+                    disabled={isSaving}
+                    buttonClassName={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.state_name ? "border-red-400" : "border-gray-200"}`}
+                    placeholder="Select State"
+                    hasError={Boolean(errors.state_name)}
+                  />
+                  {errors.state_name && <p className="text-red-500 text-xs mt-1">{errors.state_name}</p>}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    Pincode
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.pincode ? "border-red-400" : "border-gray-200"}`}
+                    disabled={isSaving}
+                  />
+                  {errors.pincode && <p className="text-red-500 text-xs mt-1">{errors.pincode}</p>}
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    Ward No.
+                  </label>
+                  <input
+                    type="text"
+                    value={extraAddress.ward_no}
+                    maxLength={50}
+                    onChange={(e) => setExtraAddress((current) => ({ ...current, ward_no: e.target.value }))}
+                    className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E]"
+                    disabled={isSaving}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  Vidhan Sabha
+                </label>
+                <input
+                  type="text"
+                  value={extraAddress.vidhan_sabha}
+                  maxLength={150}
+                  onChange={(e) => setExtraAddress((current) => ({ ...current, vidhan_sabha: e.target.value }))}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E]"
+                  disabled={isSaving}
+                />
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <PatientAddressExtraFields values={extraAddress} disabled={isSaving}
-              onChange={(field, value) => setExtraAddress(current => ({ ...current, [field]: value }))}
-              inputClassName="mt-1.5 w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E]" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                {t("patient_edit.age", "Age")} {!dateOfBirth && <span className="text-red-500">*</span>}
-              </label>
-              <input
-                type="number"
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                min={dateOfBirth ? 0 : 1}
-                max={120}
-                className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.age ? "border-red-400" : "border-gray-200"}`}
-                disabled={isSaving}
-              />
-              {errors.age && (
-                <p className="text-red-500 text-xs mt-1">{errors.age}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                Date of Birth
-              </label>
-              <input
-                type="date"
-                value={dateOfBirth}
-                max={new Date().toISOString().slice(0, 10)}
-                onChange={(e) => {
-                  setDateOfBirth(e.target.value);
-                  const calculated = calculateAgeYearsFromDob(e.target.value);
-                  if (calculated !== null) setAge(String(calculated));
-                }}
-                className="w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] border-gray-200"
-                disabled={isSaving}
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                {t("patient_edit.gender", "Gender")} <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={gender.toLowerCase()}
-                onChange={(e) => setGender(e.target.value)}
-                className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.gender ? "border-red-400" : "border-gray-200"}`}
-                disabled={isSaving}
-              >
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="other">Other</option>
-              </select>
-              {errors.gender && (
-                <p className="text-red-500 text-xs mt-1">{errors.gender}</p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-              {t("patient_edit.mobile", "Mobile Number")} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={mobileNo}
-              onChange={(e) => setMobileNo(e.target.value.replace(/[^0-9]/g, ""))}
-              className={`w-full px-4 py-2.5 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.mobile_no ? "border-red-400" : "border-gray-200"}`}
-              disabled={isSaving}
-            />
-            {errors.mobile_no && (
-              <p className="text-red-500 text-xs mt-1">{errors.mobile_no}</p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-50 transition-all cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 border border-gray-200 rounded-lg text-sm font-bold text-gray-600 hover:bg-gray-50 transition-all cursor-pointer disabled:opacity-50"
             >
               {t("patient_edit.cancel", "Cancel")}
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="flex-1 px-4 py-2.5 bg-[#549E9E] text-white rounded-lg text-sm font-bold hover:bg-[#478787] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 bg-[#549E9E] text-white rounded-lg text-sm font-bold hover:bg-[#478787] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
             >
               {isSaving ? (
                 <Loader2 size={16} className="animate-spin" />

@@ -18,6 +18,7 @@ import { calculateAgeYearsFromDob, formatAgeValue } from '../utils/ageDisplay';
 import ScheduleRuleNotice from './ScheduleRuleNotice';
 import ReceptionBookingAddress from './ReceptionBookingAddress';
 import FamilyMemberMatchNotice, { type FamilyMemberMatchDetails, type FamilyMemberMatch } from './FamilyMemberMatchNotice';
+import StateThemeDropdown from './StateThemeDropdown';
 const BookingSourcePrompt = React.lazy(() => import('./BookingSourcePrompt'));
 const RECAPTCHA_SITE_KEY = String(import.meta.env.VITE_RECAPTCHA_SITE_KEY || '');
 
@@ -1082,9 +1083,9 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
 
     if (!regAddress.trim()) newErrors.address = 'Area / Mohalla / Colony is required';
 
-    if (!regPincode.trim()) {
-      newErrors.pincode = 'Pincode is required';
-    } else if (!/^\d{6}$/.test(regPincode.trim())) {
+    if (!regState.trim()) newErrors.state = 'State is required';
+
+    if (regPincode.trim() && !/^\d{6}$/.test(regPincode.trim())) {
       newErrors.pincode = 'Pincode must be 6 digits';
     }
 
@@ -1582,9 +1583,26 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
 
   const handleAppointmentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isReceptionist && selectedPatient && !selectedPatient.state_name?.trim()) {
+    const hasArea = Boolean(selectedPatient?.area_name?.trim() || selectedPatient?.address?.trim());
+    const hasCity = Boolean(selectedPatient?.city?.trim());
+    const hasState = Boolean(selectedPatient?.state_name?.trim());
+    if (isReceptionist && selectedPatient && (!hasState || !hasArea || !hasCity)) {
       setAddressValidationRequest(value => value + 1);
-      setErrors({ appointment: 'Please save State in the patient address before booking.' });
+      const missing = [];
+      if (!hasArea) missing.push('Area / Mohalla / Colony');
+      if (!hasCity) missing.push('City');
+      if (!hasState) missing.push('State');
+      setErrors({ appointment: `Please save ${missing.join(', ')} in the patient address before booking.` });
+      return;
+    }
+
+    const isPatient = user?.role === 'patient' || user?.role_code === 'PAT';
+    if (isPatient && (!user?.state_name?.trim() || !user?.city?.trim() || !(user?.area_name?.trim() || user?.address?.trim()))) {
+      const missing = [];
+      if (!(user?.area_name?.trim() || user?.address?.trim())) missing.push('Area / Mohalla / Colony');
+      if (!user?.city?.trim()) missing.push('City');
+      if (!user?.state_name?.trim()) missing.push('State');
+      setErrors({ appointment: `Please update your profile with ${missing.join(', ')} before booking.` });
       return;
     }
 
@@ -1739,8 +1757,9 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
         if (result.success) {
           addToast(result.message || 'Appointment booked successfully', 'success');
           setIsAppointmentSuccess(true);
-          const askDiscoverySource = isPatientSelfBooking && Number(result.data?.appointment_id) > 0;
-          setSourceBookingId(askDiscoverySource ? Number(result.data.appointment_id) : null);
+          const appointmentId = Number(result.data?.appointment_id);
+          const askDiscoverySource = appointmentId > 0;
+          setSourceBookingId(askDiscoverySource ? appointmentId : null);
           setBookedForType('SELF');
           setSelectedFamilyMemberId('');
           setHealthDetails({
@@ -2581,7 +2600,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                 )}
 
                 {isReceptionist && selectedPatient && (
-                  <ReceptionBookingAddress validationRequest={addressValidationRequest} key={selectedPatient.patient_id} patient={selectedPatient} token={token} onSaved={(patient) => { setSelectedPatient(current => current?.patient_id === patient.patient_id ? { ...current, ...patient } : current); setErrors(current => { if (current.appointment !== 'Please save State in the patient address before booking.') return current; const next = { ...current }; delete next.appointment; return next; }); }} />
+                  <ReceptionBookingAddress validationRequest={addressValidationRequest} key={selectedPatient.patient_id} patient={selectedPatient} token={token} onSaved={(patient) => { setSelectedPatient(current => current?.patient_id === patient.patient_id ? { ...current, ...patient } : current); setErrors(current => { if (!current.appointment?.startsWith('Please save')) return current; const next = { ...current }; delete next.appointment; return next; }); }} />
                 )}
 
                 {user && (user.role === 'patient' || user.role_code === 'PAT') && (
@@ -2596,15 +2615,18 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                           ) : (
                             <p className="text-sm font-medium text-gray-400 italic">No address provided</p>
                           )}
+                          {(!user.state_name || !user.city || !(user.area_name || user.address)) && (
+                            <p className="text-xs text-amber-600 font-semibold mt-1">Area, City, and State are required for appointment booking.</p>
+                          )}
                         </div>
                       </div>
-                      {!user.address && (
+                      {(!user.address || !user.state_name || !user.city || !user.area_name) && (
                         <button
                           type="button"
                           onClick={() => navigate('/profile')}
                           className="px-4 py-2 bg-primary-teal/10 text-primary-teal text-[10px] font-black uppercase tracking-widest rounded-full hover:bg-primary-teal/20 transition-colors whitespace-nowrap"
                         >
-                          Add Address
+                          {user.address ? 'Complete Address' : 'Add Address'}
                         </button>
                       )}
                     </div>
@@ -3263,14 +3285,24 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">{t('patient_registration.state_name', 'State')}</label>
-                          <input type="text" maxLength={100} placeholder={t('patient_registration.state_name', 'State')}
-                            value={regState} onChange={(e) => setRegState(e.target.value)}
-                            className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20" />
+                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
+                            {t('patient_registration.state_name', 'State')} <span className="text-red-500">*</span>
+                          </label>
+                          <StateThemeDropdown
+                            value={regState}
+                            onChange={(val) => {
+                              setRegState(val);
+                              if (errors.state) setErrors(prev => { const n = { ...prev }; delete n.state; return n; });
+                            }}
+                            buttonClassName={`w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.state ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
+                            placeholder={t('patient_registration.select_state', 'Select State')}
+                            hasError={Boolean(errors.state)}
+                          />
+                          {errors.state && <p className="text-[10px] text-red-500 font-bold mt-2 ml-4 uppercase tracking-widest">{errors.state}</p>}
                         </div>
                         <div className="space-y-2">
                           <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
-                            Pincode <span className="text-red-500">*</span>
+                            {t('patient_registration.pincode')} (Optional)
                           </label>
                           <input
                             type="text"
@@ -3633,9 +3665,9 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
       </AnimatePresence>
 
       {/* Success Modal */}
-      {sourceBookingId && isAppointmentSuccess && isPatientSelfBooking && <React.Suspense fallback={
+      {sourceBookingId && isAppointmentSuccess && <React.Suspense fallback={
         <div role="status" className="fixed inset-0 z-[210] flex flex-col items-center justify-center gap-4 bg-white/95 text-teal-700"><p>Appointment confirmed!</p>{!isReceptionist && <button type="button" className="rounded-full border px-5 py-3" onClick={() => { setSourceBookingId(null); setIsAppointmentSuccess(false); navigate('/my-appointments'); }}>View Appointments</button>}</div>
-      }><BookingSourcePrompt appointmentId={sourceBookingId} token={token} onDone={finishAppointmentBooking}/></React.Suspense>}
+      }><BookingSourcePrompt appointmentId={sourceBookingId} token={token} reception={isReceptionist} apiUrl={isReceptionist ? `/api/v1/receptionist/appointments/${sourceBookingId}/discovery-source` : undefined} onDone={finishAppointmentBooking}/></React.Suspense>}
       <AnimatePresence>
         {(showSuccess || isAppointmentSuccess) && !sourceBookingId && (
           <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">

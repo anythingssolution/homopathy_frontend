@@ -272,6 +272,22 @@ type PrescriptionSuggestionItem = {
 
 type PrescriptionSuggestionSet = PrescriptionSuggestionItem[] | string;
 
+type OtherMedSuggestionItem = {
+  medication_id?: number;
+  medicine_value: string;
+  remark?: string;
+  remark_hi?: string;
+  is_manual_entry?: boolean;
+  amount?: string | number;
+};
+
+type OtherMedSuggestionSet = {
+  consultation_id: number;
+  symptoms?: string | null;
+  diagnosis?: string | null;
+  items: OtherMedSuggestionItem[];
+};
+
 function NumberDropdown({
   value,
   onChange,
@@ -865,6 +881,14 @@ export default function ConsultationPage() {
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [isQuickFormulaDropdownOpen, setIsQuickFormulaDropdownOpen] = useState(false);
   const quickFormulaDropdownRef = useRef<HTMLDivElement>(null);
+  const [otherMedicationSuggestions, setOtherMedicationSuggestions] = useState<
+    OtherMedSuggestionSet[]
+  >([]);
+  const [otherMedSuggestionBasis, setOtherMedSuggestionBasis] = useState<
+    string | null
+  >(null);
+  const [isOtherMedDropdownOpen, setIsOtherMedDropdownOpen] = useState(false);
+  const otherMedDropdownRef = useRef<HTMLDivElement>(null);
 
   type ConfirmationModalState = {
     isOpen: boolean;
@@ -887,6 +911,12 @@ export default function ConsultationPage() {
         !quickFormulaDropdownRef.current.contains(event.target as Node)
       ) {
         setIsQuickFormulaDropdownOpen(false);
+      }
+      if (
+        otherMedDropdownRef.current &&
+        !otherMedDropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOtherMedDropdownOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -2754,6 +2784,9 @@ export default function ConsultationPage() {
     if (isReadOnly || !currentApp?.appointment_id) {
       setPrescriptionSuggestions([]);
       setSuggestionBasis(null);
+      setOtherMedicationSuggestions([]);
+      setOtherMedSuggestionBasis(null);
+      setIsOtherMedDropdownOpen(false);
       return;
     }
 
@@ -2763,6 +2796,9 @@ export default function ConsultationPage() {
     if (!trimmedSymptoms && !trimmedDiagnosis) {
       setPrescriptionSuggestions([]);
       setSuggestionBasis(null);
+      setOtherMedicationSuggestions([]);
+      setOtherMedSuggestionBasis(null);
+      setIsOtherMedDropdownOpen(false);
       return;
     }
 
@@ -2774,6 +2810,7 @@ export default function ConsultationPage() {
           appointment_id: String(currentApp?.appointment_id || appointmentId || ""),
           ...(trimmedSymptoms && { symptoms: trimmedSymptoms }),
           ...(trimmedDiagnosis && { diagnosis: trimmedDiagnosis }),
+          include_other_meds: "1",
         }).toString();
 
         const response = await fetch(
@@ -2792,11 +2829,23 @@ export default function ConsultationPage() {
           setPrescriptionSuggestions([]);
           setSuggestionBasis(null);
         }
+
+        if (result.success && Array.isArray(result.other_medications)) {
+          setOtherMedicationSuggestions(result.other_medications);
+          setOtherMedSuggestionBasis(
+            result.other_medications_basis || result.basis || null,
+          );
+        } else {
+          setOtherMedicationSuggestions([]);
+          setOtherMedSuggestionBasis(null);
+        }
       } catch (err: any) {
         if (err?.name === "AbortError") return;
         console.error("Failed to fetch prescription suggestions:", err);
         setPrescriptionSuggestions([]);
         setSuggestionBasis(null);
+        setOtherMedicationSuggestions([]);
+        setOtherMedSuggestionBasis(null);
       } finally {
         if (!controller.signal.aborted) {
           setIsLoadingSuggestions(false);
@@ -2815,6 +2864,53 @@ export default function ConsultationPage() {
     isReadOnly,
     token,
   ]);
+
+  const handleApplyOtherMedSuggestion = (
+    items: OtherMedSuggestionItem[],
+    mode: "append" | "replace",
+  ) => {
+    const newEntries: OtherMedEntry[] = items.map((item) => {
+      const raw = buildOtherMedFromSavedValue(String(item.medicine_value || ""), {
+        remark: String(item.remark || ""),
+        amount: item.amount != null && item.amount !== "" ? String(item.amount) : "",
+        isManualEntry: Boolean(item.is_manual_entry),
+      });
+      return rehydrateOtherMedEntry(raw);
+    });
+
+    if (newEntries.length === 0) return;
+
+    if (mode === "replace") {
+      setOtherMedications(newEntries);
+      addToast(
+        `Replaced other medications with ${newEntries.length} suggested item(s).`,
+        "success",
+      );
+    } else {
+      const nonBlank = otherMedications.filter((om) => om.name.trim());
+      setOtherMedications([...nonBlank, ...newEntries]);
+      addToast(
+        `Added ${newEntries.length} suggested other medication(s).`,
+        "success",
+      );
+    }
+
+    setIsOtherMedDropdownOpen(false);
+  };
+
+  const handleApplySingleOtherMedItem = (item: OtherMedSuggestionItem) => {
+    const newEntry = rehydrateOtherMedEntry(
+      buildOtherMedFromSavedValue(String(item.medicine_value || ""), {
+        remark: String(item.remark || ""),
+        amount: item.amount != null && item.amount !== "" ? String(item.amount) : "",
+        isManualEntry: Boolean(item.is_manual_entry),
+      }),
+    );
+
+    const nonBlank = otherMedications.filter((om) => om.name.trim());
+    setOtherMedications([...nonBlank, newEntry]);
+    addToast(`Added "${newEntry.name}" to other medications.`, "success");
+  };
 
   const executeApplySuggestionSet = (
     suggestionSet: PrescriptionSuggestionSet,
@@ -5811,27 +5907,155 @@ export default function ConsultationPage() {
 
         <div className="space-y-2.5 pt-2 bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-3.5 shadow-sm">
           <div className="flex justify-between items-center pb-2 border-b border-emerald-200/50">
-            <label className="text-[10px] font-black uppercase tracking-widest text-[#549E9E] flex items-center gap-2">
-              <FileText size={14} />{" "}
-              {t(
-                "consultation_modal.other_medications",
-                "Other Medications (Custom / Syrups)",
+            <div className="flex items-center gap-2">
+              <label className="text-[10px] font-black uppercase tracking-widest text-[#549E9E] flex items-center gap-2">
+                <FileText size={14} />{" "}
+                {t(
+                  "consultation_modal.other_medications",
+                  "Other Medications (Custom / Syrups)",
+                )}
+              </label>
+              {isLoadingSuggestions && !isReadOnly && (
+                <span className="text-[9px] font-bold text-gray-400 flex items-center gap-1">
+                  <RefreshCcw size={11} className="animate-spin text-[#549E9E]" />
+                  Matching…
+                </span>
               )}
-            </label>
-            {!isReadOnly && (
-              <button
-                tabIndex={-1}
-                id="add-other-med-btn"
-                onClick={addOtherMedication}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#549E9E]/10 text-[#549E9E] hover:bg-[#549E9E] hover:text-white transition-all text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer"
-              >
-                <Plus size={13} />{" "}
-                {t("consultation_modal.add_other_med", "Add Other Med")}{" "}
-                <kbd className="ml-1 px-2 py-0.5 bg-[#549E9E] text-white rounded text-[10px] font-black font-mono shadow-xs normal-case tracking-normal">
-                  Alt + O
-                </kbd>
-              </button>
-            )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {otherMedicationSuggestions.length > 0 && !isReadOnly && (
+                <div className="relative" ref={otherMedDropdownRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsOtherMedDropdownOpen((prev) => !prev)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#549E9E]/10 hover:bg-[#549E9E] text-[#549E9E] hover:text-white border border-[#549E9E]/25 transition-all text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer shadow-2xs active:scale-95"
+                    title="Suggested other medications from past visits"
+                  >
+                    <WandSparkles size={12} />
+                    <span>Suggested Meds</span>
+                    <span className="px-1.5 py-0.5 bg-[#549E9E]/20 text-[#549E9E] rounded text-[8.5px] font-mono font-bold">
+                      {otherMedicationSuggestions.length}
+                    </span>
+                    <ChevronDown
+                      size={12}
+                      className={`transition-transform duration-200 ${
+                        isOtherMedDropdownOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  {isOtherMedDropdownOpen && (
+                    <div
+                      ref={bindLenisNestedScroll}
+                      className="absolute right-0 z-50 mt-1.5 w-80 sm:w-96 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden py-1 max-h-72 overflow-y-auto overscroll-contain"
+                      data-lenis-prevent
+                      data-lenis-prevent-wheel
+                    >
+                      <div className="px-3 py-1.5 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
+                        <span className="text-[9.5px] font-black uppercase tracking-wider text-[#549E9E] flex items-center gap-1">
+                          <WandSparkles size={11} /> Suggested Medication
+                          {otherMedicationSuggestions.length > 1 ? "s" : ""}
+                        </span>
+                        {otherMedSuggestionBasis && (
+                          <span className="text-[9px] font-bold text-gray-500">
+                            {otherMedSuggestionBasis === "PATIENT_HISTORY"
+                              ? "Patient History"
+                              : "Global History"}
+                          </span>
+                        )}
+                      </div>
+
+                      {otherMedicationSuggestions.map((group, gIdx) => (
+                        <div
+                          key={group.consultation_id || gIdx}
+                          className="p-2.5 border-b border-gray-100 last:border-0 hover:bg-gray-50/70 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[9px] font-sans font-bold">
+                              Option #{gIdx + 1} ({group.items.length}{" "}
+                              {group.items.length === 1 ? "item" : "items"})
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {otherMedications.some((om) => om.name.trim()) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleApplyOtherMedSuggestion(
+                                      group.items,
+                                      "replace",
+                                    )
+                                  }
+                                  className="text-[9px] font-bold text-gray-400 hover:text-red-600 px-1.5 py-0.5 rounded hover:bg-red-50 transition-colors cursor-pointer"
+                                  title="Replace existing other medications"
+                                >
+                                  Replace
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApplyOtherMedSuggestion(
+                                    group.items,
+                                    "append",
+                                  )
+                                }
+                                className="text-[9.5px] font-bold text-[#549E9E] hover:text-[#3d7a7a] bg-[#549E9E]/10 hover:bg-[#549E9E]/20 px-2 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-1"
+                              >
+                                <Plus size={10} /> Add All
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1 pl-1">
+                            {group.items.map((item, iIdx) => (
+                              <div
+                                key={iIdx}
+                                className="flex items-center justify-between text-xs py-0.5"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <span className="font-bold text-gray-800 text-[11px] block truncate">
+                                    {item.medicine_value}
+                                  </span>
+                                  {item.remark && (
+                                    <span className="text-[10px] text-gray-500 block truncate italic">
+                                      {item.remark}
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplySingleOtherMedItem(item)}
+                                  className="shrink-0 p-1 text-gray-400 hover:text-[#549E9E] hover:bg-[#549E9E]/10 rounded transition-colors cursor-pointer"
+                                  title={`Add "${item.medicine_value}"`}
+                                >
+                                  <Plus size={12} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isReadOnly && (
+                <button
+                  tabIndex={-1}
+                  id="add-other-med-btn"
+                  onClick={addOtherMedication}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#549E9E]/10 text-[#549E9E] hover:bg-[#549E9E] hover:text-white transition-all text-[9.5px] font-black uppercase tracking-wider rounded-xl cursor-pointer"
+                >
+                  <Plus size={13} />{" "}
+                  {t("consultation_modal.add_other_med", "Add Other Med")}{" "}
+                  <kbd className="ml-1 px-2 py-0.5 bg-[#549E9E] text-white rounded text-[10px] font-black font-mono shadow-xs normal-case tracking-normal">
+                    Alt + O
+                  </kbd>
+                </button>
+              )}
+            </div>
           </div>
 
           {!isReadOnly && (

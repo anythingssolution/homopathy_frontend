@@ -75,6 +75,8 @@ export default function Profile() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPatient && !formData.area_name.trim()) { addToast(addressLabel('Area / Mohalla / Colony is required.', 'क्षेत्र / मोहल्ला / कॉलोनी आवश्यक है।'), 'error'); return; }
+    if (isPatient && !formData.state_name.trim()) { addToast(addressLabel('State is required.', 'राज्य आवश्यक है।'), 'error'); return; }
     if (isPatient && !formData.city.trim()) { addToast(addressLabel('City is required.', 'शहर आवश्यक है।'), 'error'); return; }
     if (isPatient && formData.pincode && !/^\d{6}$/.test(formData.pincode)) { addToast(addressLabel('Pincode must contain 6 digits.', 'पिनकोड 6 अंकों का होना चाहिए।'), 'error'); return; }
     setIsSubmitting(true);
@@ -426,9 +428,9 @@ export default function Profile() {
 
                   {isPatient ? <>
                     <div className="sm:col-span-2">
-                      <label htmlFor="profile-area" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('Area / Mohalla / Colony (Optional)', 'क्षेत्र / मोहल्ला / कॉलोनी (वैकल्पिक)')}</label>
+                      <label htmlFor="profile-area" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('Area / Mohalla / Colony', 'क्षेत्र / मोहल्ला / कॉलोनी')} <span className="text-red-500">*</span></label>
                       <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input id="profile-area" type="text" disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
+                        <input id="profile-area" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
                           onChange={event => setFormData(current => ({ ...current, area_name: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Area, street, landmark or house number', 'क्षेत्र, गली, लैंडमार्क या मकान नंबर')} />
                       </div>
                       {isEditing && !user?.area_name && user?.address && <p className="mt-1.5 text-xs leading-relaxed text-gray-500">{addressLabel('Your saved address is retained here. Check the area and enter city / pincode separately.', 'पुराना पता यहाँ रखा है। क्षेत्र जाँचें और शहर / पिनकोड अलग भरें।')}</p>}

@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import Pagination from '../Pagination';
 import CustomDatePicker from '../CustomDatePicker';
 import { calculateAgeYearsFromDob, formatAgeValue } from '../../utils/ageDisplay';
+import StateThemeDropdown from '../StateThemeDropdown';
 
 type StaffPatient = {
   patient_id: number;
@@ -368,6 +369,14 @@ export default function StaffCreatePatients() {
       setFormError(t('staff_patients.error_age'));
       return;
     }
+    if (!form.address.trim()) {
+      setFormError(t('staff_patients.error_address', 'Area / Mohalla / Colony is required'));
+      return;
+    }
+    if (!form.state_name.trim()) {
+      setFormError(t('staff_patients.error_state', 'State is required'));
+      return;
+    }
 
     setIsSaving(true);
     setFormError('');
@@ -606,15 +615,37 @@ export default function StaffCreatePatients() {
                   ['email', 'Email', 255], ['address', 'Address', 150], ['ward_no', 'Ward No.', 50],
                   ['vidhan_sabha', 'Vidhan Sabha', 150], ['state_name', 'State', 100], ['pincode', 'Pincode', 6], ['city', 'City', 100],
                 ] as const).map(([field, label, maxLength]) => (
-                  <label key={field} className="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]">
-                    {t(`staff_patients.optional_${field}`, `${label} (Optional)`)}
-                    <input type={field === 'email' ? 'email' : 'text'} value={form[field]}
-                      maxLength={maxLength} disabled={!mobileVerified}
-                      inputMode={field === 'pincode' ? 'numeric' : undefined}
-                      pattern={field === 'pincode' ? '[0-9]{6}' : undefined}
-                      onChange={event => setForm(current => ({ ...current, [field]: field === 'pincode' ? event.target.value.replace(/\D/g, '') : event.target.value }))}
-                      className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50" />
-                  </label>
+                  field === 'state_name' ? (
+                    <div key={field} className="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]">
+                      <label className="block mb-2">
+                        State <span className="text-red-500">*</span>
+                      </label>
+                      <StateThemeDropdown
+                        value={form.state_name}
+                        onChange={(val) => setForm((current) => ({ ...current, state_name: val }))}
+                        disabled={!mobileVerified}
+                        buttonClassName="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50 bg-white"
+                        placeholder={t('patient_registration.select_state', 'Select State')}
+                      />
+                    </div>
+                  ) : (
+                    <label key={field} className="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]">
+                      {field === 'address' ? (
+                        <>
+                          Area / Mohalla / Colony <span className="text-red-500">*</span>
+                        </>
+                      ) : (
+                        t(`staff_patients.optional_${field}`, `${label} (Optional)`)
+                      )}
+                      <input type={field === 'email' ? 'email' : 'text'} value={form[field]}
+                        required={field === 'address'}
+                        maxLength={maxLength} disabled={!mobileVerified}
+                        inputMode={field === 'pincode' ? 'numeric' : undefined}
+                        pattern={field === 'pincode' ? '[0-9]{6}' : undefined}
+                        onChange={event => setForm(current => ({ ...current, [field]: field === 'pincode' ? event.target.value.replace(/\D/g, '') : event.target.value }))}
+                        className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50" />
+                    </label>
+                  )
                 ))}
               </div>
 
