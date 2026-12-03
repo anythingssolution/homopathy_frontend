@@ -1,3 +1,4 @@
+import AddressSuggestionInput from './AddressSuggestionInput';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import StateThemeDropdown from './StateThemeDropdown';
@@ -35,8 +36,8 @@ export default function PatientAddressExtraFields({
         );
 
         return (
-          <div key={field} className={labelClassName}>
-            <label className="block">
+          <div key={field}>
+            <label className={labelClassName}>
               <span>{labelText}</span>
               {isState && <span className="text-red-500"> *</span>}
             </label>
@@ -55,7 +56,7 @@ export default function PatientAddressExtraFields({
                 )}
               </div>
             ) : (
-              <input
+              <AddressSuggestionInput addressField={field === 'vidhan_sabha' ? 'vidhan_sabha' : undefined} addressState={values.state_name} addressCity={''}
                 type="text"
                 value={values[field]}
                 maxLength={field === 'ward_no' ? 50 : 150}

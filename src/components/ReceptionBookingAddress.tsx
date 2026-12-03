@@ -1,3 +1,4 @@
+import AddressSuggestionInput from './AddressSuggestionInput';
 import React, { useState, useEffect, useRef } from 'react';
 import { MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +59,7 @@ export default function ReceptionBookingAddress({ patient, token, onSaved, valid
       <div className="grid md:grid-cols-3 gap-4">
         {([['area_name', label('Area / Mohalla / Colony', 'क्षेत्र / मोहल्ला / कॉलोनी')], ['city', label('City', 'शहर')], ['pincode', label('Pincode (optional)', 'पिनकोड (वैकल्पिक)')]] as const).map(([key, title]) => <label key={key} className="space-y-2 text-xs font-bold text-primary-teal">
           <span>{title}{(key === 'area_name' || key === 'city') && <span className="text-red-500"> *</span>}</span>
-          <input disabled={saving} value={form[key]} maxLength={key === 'pincode' ? 6 : key === 'city' ? 100 : 150} inputMode={key === 'pincode' ? 'numeric' : 'text'} onChange={event => setForm(current => ({ ...current, [key]: key === 'pincode' ? event.target.value.replace(/\D/g, '') : event.target.value }))} className="w-full rounded-full bg-white border border-gray-100 py-3 px-4 outline-none focus:ring-2 focus:ring-primary-teal/20 text-gray-700 font-medium" />
+          <AddressSuggestionInput addressField={key === 'pincode' ? undefined : key} addressState={form.state_name} addressCity={form.city} disabled={saving} value={form[key]} maxLength={key === 'pincode' ? 6 : key === 'city' ? 100 : 150} inputMode={key === 'pincode' ? 'numeric' : 'text'} onChange={event => setForm(current => ({ ...current, [key]: key === 'pincode' ? event.target.value.replace(/\D/g, '') : event.target.value }))} className="w-full rounded-full bg-white border border-gray-100 py-3 px-4 outline-none focus:ring-2 focus:ring-primary-teal/20 text-gray-700 font-medium" />
         </label>)}
         {([['ward_no', label('Ward No.', 'वार्ड नंबर')], ['vidhan_sabha', label('Vidhan Sabha (optional)', 'विधानसभा (वैकल्पिक)')], ['state_name', label('State', 'राज्य')]] as const).map(([key, title]) => (
           key === 'state_name' ? (
@@ -75,7 +76,7 @@ export default function ReceptionBookingAddress({ patient, token, onSaved, valid
           ) : (
             <label key={key} className="space-y-2 text-xs font-bold text-primary-teal">
               <span>{title}</span>
-              <input name={key} type="text" disabled={saving} value={form[key]} maxLength={key === 'ward_no' ? 50 : 150}
+              <AddressSuggestionInput addressField={key === 'vidhan_sabha' ? key : undefined} addressState={form.state_name} addressCity={form.city} name={key} type="text" disabled={saving} value={form[key]} maxLength={key === 'ward_no' ? 50 : 150}
                 onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))}
                 className="w-full rounded-full bg-white border border-gray-100 py-3 px-4 outline-none focus:ring-2 focus:ring-primary-teal/20 text-gray-700 font-medium" />
             </label>

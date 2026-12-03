@@ -1,3 +1,4 @@
+import AddressSuggestionInput from '../AddressSuggestionInput';
 import PatientAddressExtraFields from '../PatientAddressExtraFields';
 import { profileAreaValue } from '../../utils/profileAddress';
 import React, { useEffect, useRef, useState } from 'react';
@@ -430,7 +431,7 @@ export default function Profile() {
                     <div className="sm:col-span-2">
                       <label htmlFor="profile-area" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('Area / Mohalla / Colony', 'क्षेत्र / मोहल्ला / कॉलोनी')} <span className="text-red-500">*</span></label>
                       <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input id="profile-area" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
+                        <AddressSuggestionInput addressField={"area_name"} addressState={formData.state_name} addressCity={formData.city} id="profile-area" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
                           onChange={event => setFormData(current => ({ ...current, area_name: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Area, street, landmark or house number', 'क्षेत्र, गली, लैंडमार्क या मकान नंबर')} />
                       </div>
                       {isEditing && !user?.area_name && user?.address && <p className="mt-1.5 text-xs leading-relaxed text-gray-500">{addressLabel('Your saved address is retained here. Check the area and enter city / pincode separately.', 'पुराना पता यहाँ रखा है। क्षेत्र जाँचें और शहर / पिनकोड अलग भरें।')}</p>}
@@ -442,7 +443,7 @@ export default function Profile() {
                     <div>
                       <label htmlFor="profile-city" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('City', 'शहर')} <span className="text-red-500">*</span></label>
                       <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input id="profile-city" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.city} maxLength={100}
+                        <AddressSuggestionInput addressField={"city"} addressState={formData.state_name} addressCity={formData.city} id="profile-city" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.city} maxLength={100}
                           onChange={event => setFormData(current => ({ ...current, city: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Enter city', 'शहर भरें')} />
                       </div>
                     </div>

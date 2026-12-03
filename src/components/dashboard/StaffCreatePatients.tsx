@@ -1,3 +1,4 @@
+import AddressSuggestionInput from '../AddressSuggestionInput';
 import { formatPatientRegistration } from '../../utils/patientRegistration';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -637,7 +638,7 @@ export default function StaffCreatePatients() {
                       ) : (
                         t(`staff_patients.optional_${field}`, `${label} (Optional)`)
                       )}
-                      <input type={field === 'email' ? 'email' : 'text'} value={form[field]}
+                      <AddressSuggestionInput addressField={field === 'address' ? 'area_name' : field === 'city' || field === 'vidhan_sabha' ? field : undefined} addressState={form.state_name} addressCity={form.city} type={field === 'email' ? 'email' : 'text'} value={form[field]}
                         required={field === 'address'}
                         maxLength={maxLength} disabled={!mobileVerified}
                         inputMode={field === 'pincode' ? 'numeric' : undefined}

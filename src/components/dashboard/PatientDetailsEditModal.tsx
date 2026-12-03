@@ -1,3 +1,4 @@
+import AddressSuggestionInput from '../AddressSuggestionInput';
 import React, { useState, useEffect } from "react";
 import { X, Save, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -282,7 +283,7 @@ export default function PatientDetailsEditModal({
                 <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
                   Area / Mohalla / Colony <span className="text-red-500">*</span>
                 </label>
-                <input
+                <AddressSuggestionInput addressField={"area_name"} addressState={extraAddress.state_name} addressCity={city}
                   type="text"
                   required
                   value={areaName}
@@ -299,7 +300,7 @@ export default function PatientDetailsEditModal({
                   <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
                     City <span className="text-red-500">*</span>
                   </label>
-                  <input
+                  <AddressSuggestionInput addressField={"city"} addressState={extraAddress.state_name} addressCity={city}
                     type="text"
                     value={city}
                     maxLength={100}
@@ -368,7 +369,7 @@ export default function PatientDetailsEditModal({
                 <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
                   Vidhan Sabha
                 </label>
-                <input
+                <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={extraAddress.state_name} addressCity={city}
                   type="text"
                   value={extraAddress.vidhan_sabha}
                   maxLength={150}

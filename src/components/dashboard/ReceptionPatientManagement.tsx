@@ -1,3 +1,4 @@
+import AddressSuggestionInput from '../AddressSuggestionInput';
 import { formatPatientRegistration } from '../../utils/patientRegistration';
 import PatientAddressExtraFields from '../PatientAddressExtraFields';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -903,7 +904,7 @@ export default function ReceptionPatientManagement() {
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                     Area / Mohalla / Colony <span className="text-red-500">*</span>
                   </span>
-                  <input
+                  <AddressSuggestionInput addressField={"area_name"} addressState={editForm.state_name} addressCity={editForm.city}
                     required
                     maxLength={150}
                     value={editForm.area_name}
@@ -940,7 +941,7 @@ export default function ReceptionPatientManagement() {
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                     City <span className="text-red-500">*</span>
                   </span>
-                  <input
+                  <AddressSuggestionInput addressField={"city"} addressState={editForm.state_name} addressCity={editForm.city}
                     required
                     maxLength={100}
                     value={editForm.city}

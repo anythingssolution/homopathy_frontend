@@ -1,3 +1,4 @@
+import AddressSuggestionInput from '../AddressSuggestionInput';
 import { formatPatientRegistration } from '../../utils/patientRegistration';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -668,7 +669,7 @@ export default function PatientRegistration() {
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                   {t('patient_registration.area')} <span className="text-red-500">*</span>
                 </span>
-                <input
+                <AddressSuggestionInput addressField={"area_name"} addressState={form.state_name} addressCity={form.city}
                   required
                   value={form.address}
                   onChange={(event) =>
@@ -695,7 +696,7 @@ export default function PatientRegistration() {
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                   {t('patient_registration.vidhan_sabha')}
                 </span>
-                <input
+                <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={form.state_name} addressCity={form.city}
                   value={form.vidhan_sabha}
                   onChange={(event) =>
                     setForm((current) => ({ ...current, vidhan_sabha: event.target.value }))
@@ -739,7 +740,7 @@ export default function PatientRegistration() {
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                   {t('patient_registration.city')}
                 </span>
-                <input
+                <AddressSuggestionInput addressField={"city"} addressState={form.state_name} addressCity={form.city}
                   value={form.city}
                   onChange={(event) =>
                     setForm((current) => ({ ...current, city: event.target.value }))

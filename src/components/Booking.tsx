@@ -1,3 +1,4 @@
+import AddressSuggestionInput from './AddressSuggestionInput';
 import { formatPatientRegistration } from '../utils/patientRegistration';
 import { bookingBranchStatus, type BookingDateAvailability } from '../utils/bookingWeekdays';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -3251,7 +3252,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                           </label>
                           <div className="relative">
                             <MapPin size={18} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${errors.address ? 'text-red-400' : 'text-gray-300'}`} />
-                            <input
+                            <AddressSuggestionInput addressField={"area_name"} addressState={regState} addressCity={regCity}
                               type="text"
                               placeholder="Area / Mohalla / Colony"
                               value={regAddress}
@@ -3276,7 +3277,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                         </div>
                         <div className="space-y-2">
                           <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">Vidhan Sabha</label>
-                          <input
+                          <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={regState} addressCity={regCity}
                             type="text"
                             placeholder="Vidhan Sabha"
                             value={regVidhanSabha}
@@ -3321,7 +3322,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                           <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
                             City <span className="text-red-500">*</span>
                           </label>
-                          <input
+                          <AddressSuggestionInput addressField={"city"} addressState={regState} addressCity={regCity}
                             type="text"
                             placeholder="City"
                             value={regCity}
