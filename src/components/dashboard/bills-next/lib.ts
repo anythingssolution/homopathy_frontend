@@ -62,6 +62,8 @@ export type VisitRow = {
   display_token_display?: string | null;
   queue_position?: number | string | null;
   start_time?: string | null;
+  slot_name?: string | null;
+  billing_session?: string | null;
   patient_id?: number;
   patient_full_name?: string;
   patient_mobile_no?: string;
@@ -172,6 +174,8 @@ export const groupVisits = (bills: any[]): VisitRow[] => {
         display_token_display: bill.display_token_display,
         queue_position: appointmentId ? bill.queue_position : null,
         start_time: bill.start_time,
+        slot_name: bill.slot_name,
+        billing_session: bill.billing_session,
         patient_id: bill.patient_id,
         patient_full_name: bill.patient_full_name,
         patient_mobile_no: bill.patient_mobile_no,
@@ -261,7 +265,7 @@ export const groupVisits = (bills: any[]): VisitRow[] => {
 export const sessionRows = (value: any): any[] => {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object') return [];
-  return [...(value.morning || []), ...(value.evening || [])];
+  return [...(value.morning || []), ...(value.evening || []), ...(value.no_slot || [])];
 };
 
 export const topMedicines = (value: any, limit = 8) => {
@@ -296,18 +300,12 @@ type SessionPaymentTotals = {
 
 const emptySessionPaymentTotal = (): SessionPaymentTotal => ({ cash: 0, online: 0, total: 0 });
 
-export const sessionPaymentTotals = (payments: any[] = []): SessionPaymentTotals => {
-  const totals: SessionPaymentTotals = {
-    morning: emptySessionPaymentTotal(),
-    evening: emptySessionPaymentTotal(),
-    no_slot: emptySessionPaymentTotal(),
-  };
-
-  payments.forEach((payment) => {
+export const billingSession = (payment: { slot_name?: unknown; start_time?: unknown; billing_session?: unknown }): 'morning' | 'evening' | 'no_slot' => {
+    if (payment?.billing_session === 'morning' || payment?.billing_session === 'evening') return payment.billing_session;
     const slotName = String(payment?.slot_name || '').trim().toLowerCase();
     const startHourMatch = String(payment?.start_time || '').match(/^(\d{1,2}):/);
     const startHour = startHourMatch ? Number(startHourMatch[1]) : null;
-    const session = slotName.includes('morning')
+    return slotName.includes('morning')
       ? 'morning'
       : slotName.includes('evening') || slotName.includes('afternoon') || slotName.includes('night')
         ? 'evening'
@@ -316,6 +314,17 @@ export const sessionPaymentTotals = (payments: any[] = []): SessionPaymentTotals
           : startHour < 12
             ? 'morning'
             : 'evening';
+};
+
+export const sessionPaymentTotals = (payments: any[] = []): SessionPaymentTotals => {
+  const totals: SessionPaymentTotals = {
+    morning: emptySessionPaymentTotal(),
+    evening: emptySessionPaymentTotal(),
+    no_slot: emptySessionPaymentTotal(),
+  };
+
+  payments.forEach((payment) => {
+    const session = billingSession(payment);
     const mode = String(payment?.payment_mode || '').trim().toUpperCase();
     const amount = Number(payment?.amount || 0);
 
@@ -525,7 +534,9 @@ export const withPreviousPayments = (visits: VisitRow[], payments: any[]): Visit
     grand_total: 0, grand_paid: 0, grand_pending: 0, paid_towards_this_bill: 0,
     paid_towards_previous_pending: Number(payment.amount || 0),
     consult_total: 0, medicine_total: 0, test_total: 0, courier_total: 0,
-    cash_amount: 0, online_amount: 0, overall_payment_status: 'PAID',
+    start_time: payment.start_time, slot_name: payment.slot_name, billing_session: payment.billing_session,
+    cash_amount: String(payment.payment_mode).toUpperCase() === 'CASH' ? Number(payment.amount || 0) : 0,
+    online_amount: String(payment.payment_mode).toUpperCase() === 'ONLINE' ? Number(payment.amount || 0) : 0, overall_payment_status: 'PAID',
   }));
   // Insert receipt events between visits without changing the established POS order.
   for (const receipt of receipts.sort((a,b) => stamp(b.created_at)-stamp(a.created_at))) {

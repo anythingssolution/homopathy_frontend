@@ -132,6 +132,7 @@ type DoctorAppointment = {
   display_token_number?: number;
   display_token_display?: string;
   current_token_number?: number;
+  original_token_number?: number;
   current_token_display?: string;
   queue_position?: number | null;
   queue_bucket?: string;
@@ -1688,7 +1689,7 @@ export default function DoctorPortal() {
                   {/* Token Badge */}
                   <div className="w-12 h-12 flex items-center justify-center text-gray-800 relative shrink-0">
                     <Ticket size={40} className="absolute text-red-500/20 -rotate-12" fill="currentColor" />
-                    <span className="relative z-10 text-base font-black tracking-tight">{app.display_token_display || app.token_number}</span>
+                    <span className="relative z-10 text-base font-black tracking-tight">{app.display_token_display || app.original_token_number || app.token_number}</span>
                   </div>
                   {/* Patient Info */}
                   <div className="flex-1 min-w-0">
@@ -1822,11 +1823,8 @@ export default function DoctorPortal() {
                           )}
                           <div className="w-12 h-12 flex items-center justify-center text-gray-800 relative group/token">
                             <Ticket size={40} className="absolute text-red-500/20 -rotate-12 transition-transform group-hover/token:rotate-0" fill="currentColor" />
-                            <span className="relative z-10 text-base font-black tracking-tight">{app.display_token_display || app.token_number}</span>
+                            <span className="relative z-10 text-base font-black tracking-tight">{app.display_token_display || app.original_token_number || app.token_number}</span>
                           </div>
-                          {app.current_token_display && app.display_token_display && app.current_token_display !== app.display_token_display && (
-                            <span className="text-[8px] font-bold text-gray-400 text-center">Live: {app.current_token_display}</span>
-                          )}
                           {getDoctorActiveQueuePosition(app) != null && app.completed_before != null && app.completed_before > 0 && (
                             <span
                               title={app.position_explanation || undefined}
@@ -1991,7 +1989,7 @@ export default function DoctorPortal() {
                                       </div>
                                       <div>
                                         <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">Token</span>
-                                        <p className="text-sm font-black text-[#549E9E]">#{app.display_token_display || app.token_number}</p>
+                                        <p className="text-sm font-black text-[#549E9E]">#{app.display_token_display || app.original_token_number || app.token_number}</p>
                                       </div>
                                       <div>
                                         <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest">Booked On</span>

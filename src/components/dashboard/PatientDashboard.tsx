@@ -19,6 +19,7 @@ interface Appointment {
   start_time: string;
   end_time: string;
   token_number: number;
+  original_token_number?: number;
   appointment_date: string;
   symptoms: string | null;
   status: string;
@@ -375,7 +376,7 @@ export default function PatientDashboard() {
                   </span>
                   <span className="flex items-center gap-1.5">
                     <Ticket size={12} />
-                    Token #{nextAppointment.display_token_display || nextAppointment.token_number}
+                    Token #{nextAppointment.display_token_display || nextAppointment.original_token_number || nextAppointment.token_number}
                   </span>
                 </div>
               </div>
@@ -471,7 +472,7 @@ export default function PatientDashboard() {
                             </span>
                             <span className="text-[10px] font-bold flex items-center gap-1">
                               <Ticket size={9} />
-                              #{apt.display_token_display || apt.token_number}
+                              #{apt.display_token_display || apt.original_token_number || apt.token_number}
                             </span>
                           </div>
                         </div>

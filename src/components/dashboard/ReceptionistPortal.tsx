@@ -1684,7 +1684,7 @@ export default function ReceptionistPortal() {
                             </span>
                           )}
                           <span className="text-lg font-black text-[#549E9E]">
-                            #{app.display_token_display ?? app.current_token_number ?? app.token_number ?? "-"}
+                            #{app.display_token_display ?? app.original_token_number ?? app.token_number ?? "-"}
                           </span>
                         </div>
                         <div className="flex-1 min-w-0">
@@ -1863,7 +1863,7 @@ export default function ReceptionistPortal() {
                               <span className="text-xl font-black text-[#549E9E]">
                                 #
                                 {app.display_token_display ??
-                                  app.current_token_number ??
+                                  app.original_token_number ??
                                   app.token_number ??
                                   "-"}
                               </span>

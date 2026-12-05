@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../context/AuthContext';
 import CustomDatePicker from '../../CustomDatePicker';
 import Pagination from '../../Pagination';
-import AppointmentTokenBadge from '../../AppointmentTokenBadge';
 import PaymentReceipt from '../../PaymentReceipt';
 import { formatReceiptDateTime, receiptFromPayments, type PaymentReceiptData } from '../../../utils/paymentReceipt';
 import { FilterDropdown } from '../doctor-reports/components/FilterDropdown';
@@ -17,6 +16,7 @@ import VisitDrawer from './VisitDrawer';
 import { ConsultantsPanel, MixBar, SessionPanel } from './BreakdownPanels';
 import {
   billCategory,
+  billingSession,
   paymentSource,
   isOlderDuePayment,
   consultantTotals,
@@ -57,6 +57,7 @@ export default function BillsNext() {
   const [search, setSearch] = useState('');
   const [tokenSearch, setTokenSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [visitSession, setVisitSession] = useState<'all' | 'morning' | 'evening'>('all');
   const visitsListRef = useRef<HTMLDivElement>(null);
   const sourceLabels: Record<string, string> = {
     source_consult: t('bills_next.consult'),
@@ -69,6 +70,7 @@ export default function BillsNext() {
     setSearch('');
     setTokenSearch('');
     setCategory(source);
+    setVisitSession('all');
     setVisitsPage(1);
     setTab('visits');
     requestAnimationFrame(() => visitsListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -155,8 +157,10 @@ export default function BillsNext() {
     const collected = receivedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     const pendingInRange = visits.reduce((sum, row) => sum + row.grand_pending, 0);
     const recovered = previousPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-    const cash = receivedPayments.filter((p) => p.payment_mode === 'CASH').reduce((sum, p) => sum + Number(p.amount || 0), 0);
-    const online = receivedPayments.filter((p) => p.payment_mode === 'ONLINE').reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const cashPayments = receivedPayments.filter(p => String(p.payment_mode || '').trim().toUpperCase() === 'CASH' && Number(p.amount) > 0);
+    const onlinePayments = receivedPayments.filter(p => String(p.payment_mode || '').trim().toUpperCase() === 'ONLINE' && Number(p.amount) > 0);
+    const cash = cashPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const online = onlinePayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const consult = visits.reduce((sum, row) => sum + row.consult_total, 0);
     const medicine = visits.reduce((sum, row) => sum + Number(visitSourceAmount(row, 'source_medicine')), 0);
     const openDues = dueBills.reduce((sum, bill) => sum + Number(bill.pending_amount || 0), 0);
@@ -206,24 +210,33 @@ export default function BillsNext() {
       .sort((a, b) => b.days_unpaid - a.days_unpaid || Number(b.pending_amount || 0) - Number(a.pending_amount || 0));
   }, [dueBills, ageing, search]);
 
-  const filteredVisits = useMemo(
-    () => {
-      const rows = category !== 'all' && category !== 'previous_pending'
-        ? filterVisits(visits, category, search)
-        : filterVisits(withPreviousPayments(category === 'all' ? visits : [], previousPayments), 'all', search);
-      const query = tokenSearch.trim().toUpperCase().replace(/[\s-]/g, '');
-      if (!query) return rows;
-      return rows.filter((row) => {
-        const displayed = String(row.display_token_display || row.token_number || '').toUpperCase().replace(/[\s-]/g, '');
-        if (/^\d+$/.test(query)) {
-          const number = displayed.match(/\d+$/)?.[0];
-          return number !== undefined && Number(number) === Number(query);
-        }
-        return displayed !== '' && displayed === query;
-      });
-    },
-    [visits, previousPayments, search, category, tokenSearch],
-  );
+  const visitListsByCategory = useMemo(() => {
+    const query = tokenSearch.trim().toUpperCase().replace(/[\s-]/g, '');
+    const matchesView = (row: VisitRow) => {
+      if (visitSession !== 'all' && billingSession(row) !== visitSession) return false;
+      if (!query) return true;
+      const displayed = String(row.display_token_display || row.token_number || '').toUpperCase().replace(/[\s-]/g, '');
+      if (/^\d+$/.test(query)) {
+        const number = displayed.match(/\d+$/)?.[0];
+        return number !== undefined && Number(number) === Number(query);
+      }
+      return displayed !== '' && displayed === query;
+    };
+    const lists: Record<string, VisitRow[]> = {};
+    for (const kind of ['all', 'consultation', 'repeat', 'medical_only', 'courier', 'previous_pending', ...Object.keys(sourceLabels)]) {
+      const rows = kind !== 'all' && kind !== 'previous_pending'
+        ? filterVisits(visits, kind, search)
+        : filterVisits(withPreviousPayments(kind === 'all' ? visits : [], previousPayments), 'all', search);
+      lists[kind] = rows.filter(matchesView);
+    }
+    return lists;
+  }, [visits, previousPayments, search, tokenSearch, visitSession]);
+  const filteredVisits = visitListsByCategory[category] || [];
+
+  const visitPaymentCounts = useMemo(() => ({
+    cash: filteredVisits.filter(row => row.cash_amount > 0).length,
+    online: filteredVisits.filter(row => row.online_amount > 0).length,
+  }), [filteredVisits]);
 
   const visitsTotalPages = Math.max(1, Math.ceil(filteredVisits.length / VISITS_PAGE_SIZE));
   const currentVisitsPage = Math.min(visitsPage, visitsTotalPages);
@@ -234,7 +247,7 @@ export default function BillsNext() {
 
   useEffect(() => {
     setVisitsPage(1);
-  }, [search, tokenSearch, category, range.from, range.to, branchScope?.selected_branch_id]);
+  }, [search, tokenSearch, category, visitSession, range.from, range.to, branchScope?.selected_branch_id]);
 
   useEffect(() => {
     setVisitsPage((page) => Math.min(page, visitsTotalPages));
@@ -517,7 +530,7 @@ export default function BillsNext() {
           <MixBar label={t('bills_next.courier')} value={cockpit.courier} max={mixMax} onClick={() => openSourceVisits('source_courier')} selected={tab === 'visits' && category === 'source_courier'} tone="sky" />
           <p className="mt-3 text-xs text-slate-500">{t('bills_next.courier_mix_note')}</p>
         </div>
-        <div className="rounded-xl border border-gray-100 bg-white p-4 flex items-center justify-between gap-4">
+        <div className="rounded-xl border border-gray-100 bg-white p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <Banknote size={18} />
@@ -593,9 +606,14 @@ export default function BillsNext() {
         <div className="flex flex-wrap gap-2">
           {['all', 'consultation', 'repeat', 'medical_only', 'courier', 'previous_pending', ...(sourceLabel ? [category] : [])].map((kind) => (
             <button key={kind} onClick={() => setCategory(kind)} className={`rounded-lg border px-3 py-1.5 text-xs font-bold ${category === kind ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-gray-200'}`}>
-              {sourceLabels[kind] || (kind === 'consultation' ? t('bills_next.extra.consultations', 'Consultations') : t(`bills_next.extra.${kind}`))}
+              {sourceLabels[kind] || (kind === 'consultation' ? t('bills_next.extra.consultations', 'Consultations') : t(`bills_next.extra.${kind}`))} <span className={`ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${category === kind ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'}`}>{loading ? '…' : (visitListsByCategory[kind]?.length || 0)}</span>
             </button>
           ))}
+          <div role="group" aria-label="Visit session" className="inline-flex gap-1 rounded-xl bg-slate-100 p-1">
+            {(['all', 'morning', 'evening'] as const).map(session => <button key={session} type="button" aria-pressed={visitSession === session} onClick={() => setVisitSession(session)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${visitSession === session ? 'bg-[#549E9E] text-white shadow-sm' : 'text-slate-600 hover:bg-white'}`}>
+              {session === 'all' ? t('bills_next.all_sessions', 'All sessions') : session === 'morning' ? t('bills_next.morning', 'Morning') : t('bills_next.evening', 'Evening')}
+            </button>)}
+          </div>
           <button type="button" disabled={loading || filteredVisits.length === 0} onClick={() => setPrintList(true)}
             className="ml-auto inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-700 disabled:opacity-40">
             <Printer size={14} /> {t('bills_next.print_list', 'Print List')}
@@ -716,6 +734,11 @@ export default function BillsNext() {
             <p className="text-sm font-black text-teal-800">{sourceLabel}: {moneyExact(filteredVisits.reduce((sum, row) => sum + Number(visitSourceAmount(row, category)), 0))} · {filteredVisits.length} {t('bills_next.tab_visits')}</p>
             <p className="mt-1 text-xs text-teal-700">{t('bills_next.source_amount_note')}</p>
           </div>}
+          <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-4 py-3">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800"><Banknote size={15} />{t('bills_next.cash')} <span className="text-base font-black tabular-nums">{visitPaymentCounts.cash}</span></span>
+            <span className="inline-flex items-center gap-2 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-800"><CreditCard size={15} />{t('bills_next.online')} <span className="text-base font-black tabular-nums">{visitPaymentCounts.online}</span></span>
+            <span className="text-xs font-semibold text-slate-500">{t('bills_next.payment_list_count_note', 'List entries with payment · mixed payments count in both')}</span>
+          </div>
           <p className="border-b border-gray-100 px-4 py-3 text-xs font-semibold text-slate-500">{t('bills_next.extra.sequence_note')}</p>
           {filteredVisits.length === 0 ? (
             <p className="py-14 text-center text-sm font-semibold text-slate-400">{t('bills_next.no_visits')}</p>
@@ -724,10 +747,12 @@ export default function BillsNext() {
               <table className="w-full text-left min-w-[780px]">
                 <thead>
                   <tr className="bg-slate-50 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                    <th className="px-4 py-3">{t('bills_next.extra.pos_token')}</th>
+                    <th className="w-28 px-3 py-3 whitespace-nowrap">{t('bills_next.extra.pos_token')}</th>
                     <th className="px-4 py-3">{t('bills_next.col_patient')}</th>
                     <th className="px-4 py-3">{t('bills_next.mix')}</th>
                     {sourceLabel && <th className="px-4 py-3 text-right">{sourceLabel}</th>}
+                    <th className="px-4 py-3 text-right">{t('bills_next.cash')}</th>
+                    <th className="px-4 py-3 text-right">{t('bills_next.online')}</th>
                     <th className="px-4 py-3 text-right">{t('bills_next.collected')}</th>
                     <th className="px-4 py-3 text-right">{t('bills_next.old_dues')}</th>
                     <th className="px-4 py-3 text-right">{t('bills_next.pending')}</th>
@@ -737,9 +762,11 @@ export default function BillsNext() {
                 <tbody className="divide-y divide-slate-50">
                   {pagedVisits.map((row) => (
                     row.previous_payment ? <tr key={row.group_key} className="bg-teal-50/40">
-                      <td className="px-4 py-3"><span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-black text-teal-700">{t('bills_next.extra.previous_pending')}</span></td>
+                      <td className="px-4 py-3"><span className="inline-flex max-w-28 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[10px] font-bold leading-snug text-teal-700">{t('bills_next.extra.previous_pending')}</span></td>
                       <td className="px-4 py-3"><p className="text-sm font-black text-slate-800">{row.patient_full_name}</p><p className="text-[11px] text-slate-500">{formatReceiptDateTime(row.created_at, dateLocale)}</p></td>
                       <td className="px-4 py-3 text-xs text-slate-500"><p>{row.previous_payment.bill_number}</p><p>{t('bills_next.extra.previous_pending')} · {row.previous_payment.payment_mode}</p></td>
+                      <td className="px-4 py-3 text-right text-sm font-bold">{moneyExact(row.cash_amount)}</td>
+                      <td className="px-4 py-3 text-right text-sm font-bold">{moneyExact(row.online_amount)}</td>
                       <td className="px-4 py-3" />
                       <td className="px-4 py-3 text-right font-black text-teal-700">{moneyExact(row.paid_towards_previous_pending)}</td>
                       <td className="px-4 py-3 text-right text-xs">{row.previous_payment.pending_after != null && <>{t('bills_next.pending')}: {moneyExact(row.previous_payment.pending_after)}</>}</td>
@@ -750,15 +777,12 @@ export default function BillsNext() {
                       onClick={() => void openVisit(row)}
                       className={`cursor-pointer ${row.overall_payment_status === 'PARTIAL' ? 'bg-sky-50/60 hover:bg-sky-100/60' : row.overall_payment_status === 'UNPAID' ? 'bg-orange-50/60 hover:bg-orange-100/60' : 'hover:bg-[#549E9E]/[0.04]'}`}
                     >
-                      <td className="px-4 py-3">
-                        <AppointmentTokenBadge
-                          tokenDisplay={row.display_token_display}
-                          tokenNumber={row.token_number}
-                          position={row.queue_position}
-                          hideEmpty
-                          compact
-                        />
-                        <div className="mt-1 flex flex-wrap gap-1">
+                      <td className="w-28 px-3 py-3 align-top">
+                        <div className="flex flex-col items-start gap-1.5">
+                          {Number(row.queue_position) > 0 && <span className="whitespace-nowrap rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">Pos #{row.queue_position}</span>}
+                          {(row.display_token_display || row.token_number) && !['-', '—', '–'].includes(String(row.display_token_display || row.token_number)) && <span className="inline-flex min-w-14 items-center justify-center whitespace-nowrap rounded-lg border border-teal-100 bg-teal-50 px-2 py-1 text-sm font-black tabular-nums text-teal-800">{row.display_token_display || row.token_number}</span>}
+                        </div>
+                        <div className="mt-1.5 flex flex-col items-start gap-1">
                           {Array.from(new Set(row.bills.map((bill) => billCategory({ ...bill, delivery_mode: null }))))
                             .filter((kind) => kind === 'repeat' || kind === 'medical_only')
                             .map((kind) => (
@@ -788,6 +812,8 @@ export default function BillsNext() {
                         <p className="mt-1 text-[10px] text-[#2d8789]">{Array.from(new Set(row.bills.map(billCategory))).map((kind) => t(`bills_next.extra.${kind}`)).join(' · ')}</p>
                       </td>
                       {sourceLabel && <td className="px-4 py-3 text-right text-sm font-black text-teal-700">{moneyExact(visitSourceAmount(row, category))}</td>}
+                      <td className="px-4 py-3 text-right text-sm font-bold text-slate-700">{moneyExact(row.cash_amount)}</td>
+                      <td className="px-4 py-3 text-right text-sm font-bold text-slate-700">{moneyExact(row.online_amount)}</td>
                       <td className="px-4 py-3 text-right text-sm font-black text-emerald-600">{moneyExact(row.grand_paid)}</td>
                       <td className="px-4 py-3 text-right text-sm font-black text-[#2d8789]">
                         {row.paid_towards_previous_pending > 0 ? moneyExact(row.paid_towards_previous_pending) : '—'}

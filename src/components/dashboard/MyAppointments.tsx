@@ -43,6 +43,7 @@ interface Appointment {
   start_time: string;
   end_time: string;
   token_number: number;
+  original_token_number?: number;
   appointment_date: string;
   symptoms: string | null;
   status: string;
@@ -556,7 +557,7 @@ export default function MyAppointments({ prescriptionsOnly = false }: { prescrip
                     <div className="flex items-center gap-3">
                       <div className="flex flex-col items-center justify-center shrink-0 w-12 h-12 bg-gray-50 rounded-lg">
                         <span className="text-lg font-black text-primary-teal">
-                          #{app.display_token_display || app.token_number || '-'}
+                          #{app.display_token_display || app.original_token_number || app.token_number || '-'}
                         </span>
                       </div>
                       <div>
@@ -689,7 +690,7 @@ export default function MyAppointments({ prescriptionsOnly = false }: { prescrip
                       <td className={prescriptionsOnly ? 'px-2 py-4' : 'px-6 py-5'}>
                         <div className="w-12 h-12 flex items-center justify-center text-gray-800 font-black text-base relative group/token">
                           <Ticket size={40} className="absolute text-red-500/20 -rotate-12 transition-transform group-hover/token:rotate-0" fill="currentColor" />
-                          <span className="relative z-10">{app.display_token_display || app.token_number}</span>
+                          <span className="relative z-10">{app.display_token_display || app.original_token_number || app.token_number}</span>
                         </div>
                       </td>
 

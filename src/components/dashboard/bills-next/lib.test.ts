@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BILL_SOURCE_FIELDS, filterVisits, groupVisits, visitSourceAmount, visitDeliveryTotals, withPreviousPayments, consultantTotals, dailyBreakdown, fetchBillPayments, fetchBillRows, mergeConsultants, sessionPaymentTotals } from './lib';
+import { billingSession, BILL_SOURCE_FIELDS, filterVisits, groupVisits, visitSourceAmount, visitDeliveryTotals, withPreviousPayments, consultantTotals, dailyBreakdown, fetchBillPayments, fetchBillRows, mergeConsultants, sessionPaymentTotals } from './lib';
 
 test('daily breakdown separates receipt day from bill day and includes direct medicine without a consultation count', () => {
   const rows = dailyBreakdown([
@@ -233,4 +233,29 @@ test('day-wise Courier includes direct/repeat courier bills and excludes fully d
   assert.equal(rows[0].consults, 0);
   assert.equal(rows[1].medicine, 0);
   assert.equal(rows[1].courier, 50);
+});
+
+
+test('visit session follows slot name even after timing shifts and preserves unslotted entries', () => {
+ assert.equal(billingSession({slot_name:'Morning Session',start_time:'16:00:00'}),'morning');
+ assert.equal(billingSession({slot_name:'Evening Session',start_time:'10:00:00'}),'evening');
+ assert.equal(billingSession({start_time:'11:00:00'}),'morning');
+ assert.equal(billingSession({}),'no_slot');
+});
+test('old due receipt splits cash online without adding to current bill collection', () => {
+ const rows=withPreviousPayments([],[{payment_id:991,amount:150,payment_mode:'CASH',slot_name:'Morning Session'},{payment_id:992,amount:250,payment_mode:'ONLINE'}]);
+ assert.equal(rows.reduce((n,r)=>n+r.cash_amount,0),150);
+ assert.equal(rows.reduce((n,r)=>n+r.online_amount,0),250);
+ assert.equal(rows.reduce((n,r)=>n+r.grand_paid,0),0);
+ assert.equal(billingSession(rows.find(r=>r.previous_payment.payment_id===991)!), 'morning');
+});
+
+
+test('server allocation takes precedence for repeat bill and receipt session filtering', () => {
+ assert.equal(billingSession({billing_session:'evening',slot_name:'Morning Session'}),'evening');
+ assert.equal(billingSession({billing_session:'morning'}),'morning');
+ const rows=groupVisits([{bill_id:555,appointment_id:null,consultation_id:99,billing_session:'evening',total_amount:100,paid_amount:100}]);
+ assert.equal(billingSession(rows[0]),'evening');
+ const receipt=withPreviousPayments([],[{payment_id:556,billing_session:'morning',amount:100,payment_mode:'ONLINE'}])[0];
+ assert.equal(billingSession(receipt),'morning');
 });
