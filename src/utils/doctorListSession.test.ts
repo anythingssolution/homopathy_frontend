@@ -5,6 +5,7 @@ import {
   canConsultFromSessionList,
   getDoctorAppointmentRowStyle,
   orderDoctorAppointmentsForDisplay,
+  resolveDefaultDoctorListSession,
 } from './doctorListSession';
 
 const appointment = { fk_slot_id: 1, fk_branch_id: 2, appointment_date: '2026-10-31' };
@@ -50,6 +51,17 @@ test('buildDoctorAppointmentsQueryParams includes completed visits when All Stat
   });
   assert.equal(pendingParams.get('status'), 'Pending');
   assert.equal(pendingParams.get('include_consulted'), null);
+
+  const allSessionsParams = buildDoctorAppointmentsQueryParams({
+    selectedBranchId: 2,
+    filterDate: '2026-12-07',
+    filterStatus: 'all',
+    patientSearch: '',
+    listSession: 'all',
+  });
+  assert.equal(allSessionsParams.get('session_scope'), 'all');
+  assert.equal(allSessionsParams.get('include_consulted'), 'true');
+  assert.equal(allSessionsParams.get('status'), null);
 });
 
 test('orderDoctorAppointmentsForDisplay places active visits above completed visits for All Statuses', () => {
@@ -85,4 +97,50 @@ test('getDoctorAppointmentRowStyle returns balanced mid-tone row and border clas
   const confirmed = getDoctorAppointmentRowStyle({ status: 'Confirmed', queue_bucket: 'WAITING' });
   assert.match(confirmed.rowClass, /\bbg-emerald-50\b/);
   assert.match(confirmed.borderClass, /border-l-emerald-500/);
+});
+
+test('resolveDefaultDoctorListSession selects active, live, or most recently ended slot for today', () => {
+  const slots = [
+    { slot_id: 2, slot_name: 'Evening Session', effective_start_time: '17:00:00', effective_end_time: '21:00:00' },
+    { slot_id: 1, slot_name: 'Morning Session', effective_start_time: '09:00:00', effective_end_time: '13:00:00' },
+  ];
+  const today = '2026-12-07';
+
+  // Active open session overrides clock time
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: 1, filterDate: today, todayDate: today, nowMinutes: 23 * 60 + 30 }),
+    '1',
+  );
+  // Before morning starts -> Morning
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: today, todayDate: today, nowMinutes: 7 * 60 + 30 }),
+    '1',
+  );
+  // During morning or afternoon break -> Morning
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: today, todayDate: today, nowMinutes: 11 * 60 }),
+    '1',
+  );
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: today, todayDate: today, nowMinutes: 15 * 60 }),
+    '1',
+  );
+  // During evening or late night after evening ends -> Evening
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: today, todayDate: today, nowMinutes: 19 * 60 }),
+    '2',
+  );
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: today, todayDate: today, nowMinutes: 23 * 60 + 32 }),
+    '2',
+  );
+  // Past date -> all, future date -> earliest slot
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: '2026-12-06', todayDate: today, nowMinutes: 20 * 60 }),
+    'all',
+  );
+  assert.equal(
+    resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: '2026-12-08', todayDate: today, nowMinutes: 20 * 60 }),
+    '1',
+  );
 });

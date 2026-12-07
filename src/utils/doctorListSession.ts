@@ -1,5 +1,100 @@
 import { getLocalDateString } from './date';
 
+export type DoctorSessionSlotWindow = {
+  slot_id: number;
+  slot_name?: string | null;
+  effective_start_time?: string | null;
+  effective_end_time?: string | null;
+  default_start_time?: string | null;
+  default_end_time?: string | null;
+};
+
+function parseTimeToMinutes(value?: string | null): number | null {
+  const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (
+    !Number.isFinite(hours)
+    || !Number.isFinite(minutes)
+    || hours < 0
+    || hours > 23
+    || minutes < 0
+    || minutes > 59
+  ) {
+    return null;
+  }
+  return (hours * 60) + minutes;
+}
+
+/** Picks the active or time-appropriate session instead of falling back to All Sessions on today/future dates. */
+export function resolveDefaultDoctorListSession({
+  slots,
+  activeSlotId = null,
+  filterDate,
+  todayDate = getLocalDateString(),
+  nowMinutes,
+}: {
+  slots: DoctorSessionSlotWindow[];
+  activeSlotId?: number | null;
+  filterDate: string;
+  todayDate?: string;
+  nowMinutes?: number;
+}): string {
+  if (!Array.isArray(slots) || slots.length === 0) {
+    return 'all';
+  }
+  if (!filterDate || filterDate === 'all' || filterDate < todayDate) {
+    return 'all';
+  }
+
+  const ordered = [...slots].sort((left, right) => {
+    const leftStart = parseTimeToMinutes(left.effective_start_time || left.default_start_time) ?? Number.MAX_SAFE_INTEGER;
+    const rightStart = parseTimeToMinutes(right.effective_start_time || right.default_start_time) ?? Number.MAX_SAFE_INTEGER;
+    if (leftStart !== rightStart) return leftStart - rightStart;
+    return Number(left.slot_id) - Number(right.slot_id);
+  });
+
+  if (filterDate > todayDate) {
+    return String(ordered[0].slot_id);
+  }
+
+  if (activeSlotId && ordered.some((slot) => Number(slot.slot_id) === Number(activeSlotId))) {
+    return String(activeSlotId);
+  }
+
+  const currentMinutes = typeof nowMinutes === 'number'
+    ? nowMinutes
+    : (() => {
+        const now = new Date();
+        return (now.getHours() * 60) + now.getMinutes();
+      })();
+
+  const runningSlot = ordered.find((slot) => {
+    const start = parseTimeToMinutes(slot.effective_start_time || slot.default_start_time);
+    const end = parseTimeToMinutes(slot.effective_end_time || slot.default_end_time);
+    return start !== null && end !== null && currentMinutes >= start && currentMinutes <= end;
+  });
+  if (runningSlot) {
+    return String(runningSlot.slot_id);
+  }
+
+  let mostRecentEndedSlot: DoctorSessionSlotWindow | null = null;
+  let mostRecentEndMinutes = -1;
+  for (const slot of ordered) {
+    const end = parseTimeToMinutes(slot.effective_end_time || slot.default_end_time);
+    if (end !== null && end < currentMinutes && end >= mostRecentEndMinutes) {
+      mostRecentEndMinutes = end;
+      mostRecentEndedSlot = slot;
+    }
+  }
+  if (mostRecentEndedSlot) {
+    return String(mostRecentEndedSlot.slot_id);
+  }
+
+  return String(ordered[0].slot_id);
+}
+
 export function buildDoctorAppointmentsQueryParams({
   selectedBranchId,
   filterDate,

@@ -27,6 +27,7 @@ import {
   canConsultFromSessionList,
   getDoctorAppointmentRowStyle,
   orderDoctorAppointmentsForDisplay,
+  resolveDefaultDoctorListSession,
 } from '../utils/doctorListSession';
 const DoctorSessionSlotControl = React.lazy(() => import('./DoctorSessionSlotControl'));
 
@@ -352,12 +353,24 @@ export default function DoctorPortal() {
   const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const selectedBranchId = branchScope?.selected_branch_id ? Number(branchScope.selected_branch_id) : null;
   const savedPortalView = readViewState<{
     patientSearch: string;
     tokenSearch?: string;
     filterStatus: string;
     filterDate: string;
+    listSession?: string;
+    listSessionManual?: boolean;
+    listSessionDate?: string;
+    listSessionBranchId?: number | null;
   }>('doctor-portal');
+  const initialFilterDate = savedPortalView?.filterDate || getLocalDateString();
+  const hasRestoredManualSession = Boolean(
+    savedPortalView?.listSessionManual
+    && savedPortalView?.listSession
+    && savedPortalView?.listSessionDate === initialFilterDate
+    && Number(savedPortalView?.listSessionBranchId || 0) === Number(selectedBranchId || 0),
+  );
   const [patientSearch, setPatientSearch] = useState(savedPortalView?.patientSearch || '');
   const [tokenSearch, setTokenSearch] = useState(savedPortalView?.tokenSearch || '');
   const [filterStatus, setFilterStatus] = useState(
@@ -379,16 +392,24 @@ export default function DoctorPortal() {
         });
     return orderDoctorAppointmentsForDisplay(matching, filterStatus);
   }, [appointments, tokenSearch, filterStatus]);
-  const [listSession, setListSession] = useState('current');
+  const [listSession, setListSession] = useState<string>(
+    hasRestoredManualSession ? String(savedPortalView?.listSession) : 'all',
+  );
+  const [hasManualSession, setHasManualSession] = useState<boolean>(hasRestoredManualSession);
+  const [slotTimingsReady, setSlotTimingsReady] = useState<boolean>(hasRestoredManualSession);
   const navigate = useNavigate();
   const listRef = useRef<HTMLDivElement>(null);
-  const [filterDate, setFilterDate] = useState<string>(() => {
-    if (savedPortalView?.filterDate) return savedPortalView.filterDate;
-    const today = new Date();
-    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-    return today.toISOString().split('T')[0];
+  const [filterDate, setFilterDate] = useState<string>(initialFilterDate);
+  usePersistViewState('doctor-portal', {
+    patientSearch,
+    tokenSearch,
+    filterStatus,
+    filterDate,
+    listSession,
+    listSessionManual: hasManualSession,
+    listSessionDate: filterDate,
+    listSessionBranchId: selectedBranchId,
   });
-  usePersistViewState('doctor-portal', { patientSearch, tokenSearch, filterStatus, filterDate });
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [isCallingNext, setIsCallingNext] = useState(false);
@@ -404,8 +425,15 @@ export default function DoctorPortal() {
   const [activeSessionSlotId, setActiveSessionSlotId] = useState<number | null>(null);
   const [activeSessionBranchName, setActiveSessionBranchName] = useState<string | null>(null);
   const [sessionActionMessage, setSessionActionMessage] = useState<string | null>(null);
-  const selectedBranchId = branchScope?.selected_branch_id ? Number(branchScope.selected_branch_id) : null;
-  useEffect(() => { setListSession('current'); }, [selectedBranchId, filterDate]);
+  const sessionContextKey = `${selectedBranchId ?? ''}:${filterDate}`;
+  const prevSessionContextRef = useRef(sessionContextKey);
+  useEffect(() => {
+    if (prevSessionContextRef.current !== sessionContextKey) {
+      prevSessionContextRef.current = sessionContextKey;
+      setHasManualSession(false);
+      setSlotTimingsReady(false);
+    }
+  }, [sessionContextKey]);
   const [dateSlotTimings, setDateSlotTimings] = useState<DateSlotTiming[]>([]);
   const [selectedTimingSlotId, setSelectedTimingSlotId] = useState<number | null>(null);
   const [overrideStartTime, setOverrideStartTime] = useState('');
@@ -435,6 +463,10 @@ export default function DoctorPortal() {
   const fetchDateSlotTimings = async () => {
     if (!selectedBranchId || !filterDate || filterDate === 'all') {
       setDateSlotTimings([]);
+      if (!hasManualSession) {
+        setListSession('all');
+      }
+      setSlotTimingsReady(true);
       return;
     }
     try {
@@ -457,14 +489,61 @@ export default function DoctorPortal() {
           ? current
           : slots[0]?.slot_id || null
       ));
+      if (!hasManualSession) {
+        const activeSlotId = (isAtDesk || isOnBreak) && activeSessionBranchId === selectedBranchId
+          ? activeSessionSlotId
+          : null;
+        setListSession(resolveDefaultDoctorListSession({ slots, activeSlotId, filterDate }));
+      }
     } catch {
       setSlotTimingMessage('Unable to load slot timing');
+    } finally {
+      setSlotTimingsReady(true);
     }
   };
 
   useEffect(() => {
     fetchDateSlotTimings();
   }, [token, selectedBranchId, filterDate]);
+
+  const activeBranchSessionSlotId = (isAtDesk || isOnBreak) && activeSessionBranchId === selectedBranchId
+    ? activeSessionSlotId
+    : null;
+
+  useEffect(() => {
+    if (!slotTimingsReady) return;
+    const manualSlotInvalid =
+      hasManualSession
+      && listSession !== 'all'
+      && dateSlotTimings.length > 0
+      && !dateSlotTimings.some((slot) => String(slot.slot_id) === listSession);
+
+    if (!hasManualSession || manualSlotInvalid) {
+      const nextSession = resolveDefaultDoctorListSession({
+        slots: dateSlotTimings,
+        activeSlotId: activeBranchSessionSlotId,
+        filterDate,
+      });
+      if (nextSession !== listSession) {
+        setListSession(nextSession);
+      }
+      if (manualSlotInvalid) {
+        setHasManualSession(false);
+      }
+    }
+  }, [
+    slotTimingsReady,
+    hasManualSession,
+    listSession,
+    dateSlotTimings,
+    activeBranchSessionSlotId,
+    filterDate,
+  ]);
+
+  const handleListSessionChange = (nextSession: string) => {
+    setListSession(nextSession);
+    setHasManualSession(true);
+  };
 
   useEffect(() => {
     if (!selectedDateSlotTiming) {
@@ -780,10 +859,11 @@ export default function DoctorPortal() {
   }, [fetchDashboardStats]);
 
   useEffect(() => {
+    if (!slotTimingsReady) return;
     const delay = patientSearch.trim() ? 500 : 0;
     const timer = window.setTimeout(() => { void fetchAppointments(); }, delay);
     return () => window.clearTimeout(timer);
-  }, [fetchAppointments, patientSearch]);
+  }, [fetchAppointments, patientSearch, slotTimingsReady]);
 
   const scheduleSocketListSync = useCoalescedCallback(() => {
     void fetchAppointments();
@@ -1469,9 +1549,8 @@ export default function DoctorPortal() {
               label={t('doctor_portal.list_session', 'Session')}
               icon={Clock}
               value={listSession}
-              onChange={setListSession}
+              onChange={handleListSessionChange}
               options={[
-                { id: 'current', label: t('doctor_portal.list_current_session', 'Current Session') },
                 { id: 'all', label: t('doctor_portal.list_all_sessions', 'All Sessions') },
                 ...dateSlotTimings.map(slot => ({ id: String(slot.slot_id), label: getLocalizedSlotName(slot.slot_name) })),
               ]}
@@ -1479,7 +1558,7 @@ export default function DoctorPortal() {
           </div>
         </div>
 
-        {listSession !== 'current' && (
+        {listSession !== 'all' && (
           <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#438787]" role="status">
             <Clock size={14} className="shrink-0" />
             {t('doctor_portal.list_session_notice', 'List view only. Calling and consultation follow the current consultation session. Summary cards show the current session.')}
