@@ -2,7 +2,7 @@ import React from 'react';
 import { prescriptionPaperStyle } from '../utils/prescriptionPaperStyle';
 import PrescriptionBranchLocations from './PrescriptionBranchLocations';
 import { Mail, Phone, MapPin, Pill, Activity, Facebook, Instagram, Twitter, Youtube } from 'lucide-react';
-import { getMedicationRoleLabel, formatPrescriptionMedicineText, getRepeatSamePrintBlocks, getPrintedUniversalRemark, getPrintedNumericFormulaDisplay, getPrintedTestFinding } from '../utils/prescriptionFormat';
+import { getMedicationRoleLabel, formatPrescriptionMedicineText, formatRepeatSameShortText, getPrintedUniversalRemark, getPrintedNumericFormulaDisplay, getPrintedTestFinding } from '../utils/prescriptionFormat';
 import { formatPrintDurationLabel, getFollowUpDueDate, getMedicationPeriodDates } from '../utils/medicationDuration';
 import MedicationDispensingStatus from './MedicationDispensingStatus';
 import DispensingDeliveryInfo from './DispensingDeliveryInfo';
@@ -83,7 +83,7 @@ export default function PrescriptionPrint({ consultation, appointment, lang = 'e
       ?? 0,
     ),
   ) || sameMonths > 0;
-  const repeatSameBlocks = getRepeatSamePrintBlocks({
+  const repeatSameShortText = formatRepeatSameShortText({
     isRepeat,
     isSame,
     repeatMonths,
@@ -265,23 +265,11 @@ export default function PrescriptionPrint({ consultation, appointment, lang = 'e
                     </div>
                     )}
 
-                    {repeatSameBlocks.length > 0 && (
-                      <div
-                        className="grid gap-2 rounded-md border border-[#549E9E]/15 bg-[#549E9E]/[0.03] p-2"
-                        style={{
-                          gridTemplateColumns: `repeat(${repeatSameBlocks.length}, minmax(0, 1fr))`,
-                        }}
-                      >
-                        {repeatSameBlocks.map((block) => (
-                          <div key={block.key}>
-                            <h3 className="text-[8px] font-black text-[#549E9E] uppercase tracking-wider mb-0.5">
-                              {block.label}
-                            </h3>
-                            <div className="text-[10px] font-black text-gray-800 leading-tight">
-                              {block.value}
-                            </div>
-                          </div>
-                        ))}
+                    {repeatSameShortText && (
+                      <div className="rounded-md border border-[#549E9E]/15 bg-[#549E9E]/[0.03] px-2 py-1.5">
+                        <div className="text-[11px] font-black text-gray-800 leading-tight tracking-wide">
+                          {repeatSameShortText}
+                        </div>
                       </div>
                     )}
 

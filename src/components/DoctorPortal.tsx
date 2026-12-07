@@ -22,7 +22,12 @@ import WeeklyScheduleRules from './dashboard/WeeklyScheduleRules';
 import CallTuneSettings from './dashboard/CallTuneSettings';
 import DoctorConsultationAutofillToggle from './dashboard/DoctorConsultationAutofillToggle';
 import { getLocalDateString } from '../utils/date';
-import { canConsultFromSessionList } from '../utils/doctorListSession';
+import {
+  buildDoctorAppointmentsQueryParams,
+  canConsultFromSessionList,
+  getDoctorAppointmentRowStyle,
+  orderDoctorAppointmentsForDisplay,
+} from '../utils/doctorListSession';
 const DoctorSessionSlotControl = React.lazy(() => import('./DoctorSessionSlotControl'));
 
 function DoctorMastersMenu({ compact = false }: { compact?: boolean }) {
@@ -355,19 +360,25 @@ export default function DoctorPortal() {
   }>('doctor-portal');
   const [patientSearch, setPatientSearch] = useState(savedPortalView?.patientSearch || '');
   const [tokenSearch, setTokenSearch] = useState(savedPortalView?.tokenSearch || '');
+  const [filterStatus, setFilterStatus] = useState(
+    ['all', 'Pending', 'Completed'].includes(String(savedPortalView?.filterStatus || ''))
+      ? String(savedPortalView?.filterStatus)
+      : 'all',
+  );
   const visibleAppointments = useMemo(() => {
     const search = tokenSearch.trim().toUpperCase().replace(/[\s-]/g, '');
-    if (!search) return appointments;
-    return appointments.filter((appointment) => {
-      const displayed = String(appointment.display_token_display || appointment.token_number).toUpperCase().replace(/[\s-]/g, '');
-      if (/^\d+$/.test(search)) {
-        const number = displayed.match(/\d+$/)?.[0];
-        return number !== undefined && Number(number) === Number(search);
-      }
-      return displayed === search;
-    });
-  }, [appointments, tokenSearch]);
-  const [filterStatus, setFilterStatus] = useState(savedPortalView?.filterStatus || 'all');
+    const matching = !search
+      ? appointments
+      : appointments.filter((appointment) => {
+          const displayed = String(appointment.display_token_display || appointment.token_number).toUpperCase().replace(/[\s-]/g, '');
+          if (/^\d+$/.test(search)) {
+            const number = displayed.match(/\d+$/)?.[0];
+            return number !== undefined && Number(number) === Number(search);
+          }
+          return displayed === search;
+        });
+    return orderDoctorAppointmentsForDisplay(matching, filterStatus);
+  }, [appointments, tokenSearch, filterStatus]);
   const [listSession, setListSession] = useState('current');
   const navigate = useNavigate();
   const listRef = useRef<HTMLDivElement>(null);
@@ -697,15 +708,13 @@ export default function DoctorPortal() {
       setIsLoading(true);
     }
     try {
-      const params = new URLSearchParams();
-      if (selectedBranchId) params.append('branch_id', String(selectedBranchId));
-      if (filterDate && filterDate !== 'all') params.append('appointment_date', filterDate);
-      if (filterStatus && filterStatus !== 'all') params.append('status', filterStatus);
-      if (patientSearch.trim()) params.append('patient_search', patientSearch.trim());
-      if (listSession !== 'current') {
-        params.append('session_scope', listSession === 'all' ? 'all' : 'slot');
-        if (listSession !== 'all') params.append('slot_id', listSession);
-      }
+      const params = buildDoctorAppointmentsQueryParams({
+        selectedBranchId,
+        filterDate,
+        filterStatus,
+        patientSearch,
+        listSession,
+      });
 
       const url = `/api/v1/doctors/appointments${params.toString() ? '?' + params.toString() : ''}`;
       const response = await dedupedFetch(url, {
@@ -1041,10 +1050,13 @@ export default function DoctorPortal() {
     if (isCallingNext) return;
     setIsCallingNext(true);
     try {
-      // We need a slot_id. Get it from first appointment of the day
-      const todayAppts = appointments.filter(a => listSession === 'current'
-        ? a.appointment_date === filterDate
-        : canConsultListedAppointment(a));
+      // We need a slot_id from an active (non-completed) appointment of the session
+      const todayAppts = appointments.filter((a) =>
+        a.status.toLowerCase() !== 'completed'
+        && (listSession === 'current'
+          ? a.appointment_date === filterDate
+          : canConsultListedAppointment(a))
+      );
       if (todayAppts.length === 0) {
         triggerCustomAlert('No appointments found for today to call next.', 'info');
         return;
@@ -1673,7 +1685,9 @@ export default function DoctorPortal() {
           {/* === MOBILE CARD VIEW === */}
           <div className="sm:hidden divide-y divide-gray-100">
             <AnimatePresence mode="popLayout" initial={false}>
-            {visibleAppointments.map((app) => (
+            {visibleAppointments.map((app) => {
+              const rowStyle = getDoctorAppointmentRowStyle(app);
+              return (
               <motion.div
                 key={app.appointment_id}
                 layout
@@ -1682,7 +1696,7 @@ export default function DoctorPortal() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -24, scale: 0.985 }}
                 transition={queueSpring}
-                className="p-4 active:bg-[#549E9E]/[0.03] transition-colors"
+                className={`p-4 active:bg-[#549E9E]/[0.05] transition-colors ${rowStyle.rowClass} ${rowStyle.borderClass}`}
                 onClick={() => setExpandedId(expandedId === app.appointment_id ? null : app.appointment_id)}
               >
                 <div className="flex items-start gap-3">
@@ -1778,7 +1792,8 @@ export default function DoctorPortal() {
                   )}
                 </AnimatePresence>
               </motion.div>
-            ))}
+              );
+            })}
             </AnimatePresence>
           </div>
           {/* === DESKTOP TABLE VIEW === */}
@@ -1799,7 +1814,9 @@ export default function DoctorPortal() {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 <AnimatePresence mode="popLayout" initial={false}>
-                {visibleAppointments.flatMap((app) => [
+                {visibleAppointments.flatMap((app) => {
+                    const rowStyle = getDoctorAppointmentRowStyle(app);
+                    return [
                     <motion.tr
                       key={app.appointment_id}
                       layout
@@ -1808,10 +1825,10 @@ export default function DoctorPortal() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -24 }}
                       transition={queueSpring}
-                      className="hover:bg-[#549E9E]/[0.02] transition-colors group cursor-pointer"
+                      className={`${rowStyle.rowClass} transition-colors group cursor-pointer`}
                       onClick={() => setExpandedId(expandedId === app.appointment_id ? null : app.appointment_id)}
                     >
-                      <td className="px-4 py-4">
+                      <td className={`px-4 py-4 ${rowStyle.borderClass}`}>
                         <div className="flex flex-col gap-1">
                           {getDoctorSessionQueuePosition(app) != null && (
                             <span
@@ -2011,7 +2028,8 @@ export default function DoctorPortal() {
                           </td>
                         </motion.tr>
                       )
-                ])}
+                ];
+                })}
                 </AnimatePresence>
               </tbody>
             </table>

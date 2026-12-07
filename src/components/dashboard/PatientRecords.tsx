@@ -6,9 +6,14 @@ import {
   ChevronDown,
   Download,
   FileText,
+  History,
+  KeyRound,
+  Loader2,
+  Pencil,
   Printer,
   RefreshCcw,
   Search,
+  Trash2,
   ArrowLeft,
   ArrowUp,
   ArrowDown,
@@ -17,6 +22,11 @@ import {
   Users,
   X,
 } from "lucide-react";
+import PatientManagementModals, {
+  RecentlyDeletedModal,
+  usePatientManagementModals,
+  useRecentlyDeletedPatients,
+} from "./PatientManagementModals";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { goBackOr, readViewState, usePersistViewState } from "../../utils/viewState";
@@ -207,6 +217,8 @@ const formatCountLabel = (value: unknown, singular: string, plural: string) => {
 export default function PatientRecords() {
   const { t, i18n } = useTranslation();
   const { token, user } = useAuth();
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  const isDoctor = user?.role_code === 'DOC' || normalizedRole === 'doc' || normalizedRole === 'doctor';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -365,6 +377,65 @@ export default function PatientRecords() {
       if (!controller.signal.aborted) setError(detailError.message || "Unable to load patient detail");
     }
   };
+
+  const {
+    recentlyDeletedCount,
+    openRecentlyDeleted,
+    refreshRecentlyDeleted,
+    recentlyDeletedModalProps,
+  } = useRecentlyDeletedPatients({
+    token,
+    enabled: isDoctor,
+    onRestored: async (restored) => {
+      await fetchPatients(patientPage);
+      if (selectedPatient?.patient?.patient_id === restored.patient_id) {
+        await fetchPatientDetail({ patient_id: restored.patient_id } as PatientRegistryRow, true);
+      }
+    },
+  });
+
+  const {
+    loadingActionKey,
+    openEditPatientFromLookup,
+    openEditFamilyMemberFromLookup,
+    openHistory,
+    openResetPassword,
+    openDeletePatient,
+    openDeleteFamilyMember,
+    modalProps: patientManagementModalProps,
+  } = usePatientManagementModals({
+    token,
+    onUpdated: async (updatedPatientId) => {
+      await fetchPatients(patientPage);
+      if (selectedPatient?.patient?.patient_id === updatedPatientId) {
+        await fetchPatientDetail({ patient_id: updatedPatientId } as PatientRegistryRow, true);
+      }
+    },
+    onDeleted: async (deleted) => {
+      if (deleted.type === 'SELF') {
+        if (selectedPatient?.patient?.patient_id === deleted.patient_id) {
+          detailRequest.current?.abort();
+          historyRequest.current?.abort();
+          setSelectedPatient(null);
+        }
+      } else if (selectedPatient?.patient?.patient_id === deleted.patient_id) {
+        if (
+          selectedSubject.scope === 'FAMILY_MEMBER' &&
+          selectedSubject.familyMemberId === deleted.family_member_id
+        ) {
+          setSelectedSubject({ scope: 'SELF', label: t('patient_records.modal.self', 'Self') });
+        }
+        await fetchPatientDetail({ patient_id: deleted.patient_id } as PatientRegistryRow, true);
+      }
+      await fetchPatients(patientPage);
+      if (isDoctor) {
+        await refreshRecentlyDeleted();
+      }
+    },
+    onError: (msg) => {
+      if (msg) setError(msg);
+    },
+  });
 
   const fetchHistory = useCallback(async (pageNum = historyPage) => {
     if (!token || !selectedPatient?.patient?.patient_id) return;
@@ -686,6 +757,21 @@ export default function PatientRecords() {
           <RefreshCcw size={16} className={isRegistryLoading ? "animate-spin" : ""} />
           {t('patient_records.refresh', 'Refresh')}
         </button>
+        {isDoctor && (
+          <button
+            type="button"
+            onClick={openRecentlyDeleted}
+            className="inline-flex items-center justify-center gap-2 border-2 border-slate-200 bg-white px-5 py-4 text-xs font-black uppercase tracking-widest text-slate-600 transition-all hover:border-red-200 hover:bg-red-50 hover:text-red-600 shrink-0 cursor-pointer rounded-xl active:scale-95 lg:mt-5"
+          >
+            <Trash2 size={15} />
+            Recently Deleted
+            {recentlyDeletedCount > 0 && (
+              <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-black text-white">
+                {recentlyDeletedCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {error && (
@@ -771,9 +857,56 @@ export default function PatientRecords() {
                   </td>
                   <td className="px-5 py-4 text-xs font-semibold tabular-nums text-slate-700">{formatDate(patient.latest_activity_date || patient.latest_visit_date)}</td>
                   <td className="px-5 py-4 text-center">
-                    <button onClick={() => fetchPatientDetail(patient)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-[11px] font-semibold text-white shadow-sm transition-all hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
-                      <FileText size={14} /> {t('patient_records.table.open_record', 'Open Record')}
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <button onClick={() => fetchPatientDetail(patient)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-3.5 py-2 text-[11px] font-semibold text-white shadow-sm transition-all hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 cursor-pointer">
+                        <FileText size={14} /> {t('patient_records.table.open_record', 'Open Record')}
+                      </button>
+                      {isDoctor && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={loadingActionKey === `edit:${patient.patient_id}`}
+                            onClick={() => void openEditPatientFromLookup(patient)}
+                            title={t('reception_patients.edit', 'Edit Patient')}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#549E9E] px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-white transition hover:bg-[#397f80] disabled:opacity-60 cursor-pointer"
+                          >
+                            {loadingActionKey === `edit:${patient.patient_id}` ? <Loader2 size={13} className="animate-spin" /> : <Pencil size={13} />}
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openHistory({ patient_id: patient.patient_id, full_name: patient.full_name || 'Patient' })}
+                            title={t('reception_patients.history', 'Update History')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-slate-600 transition hover:border-[#549E9E] hover:text-[#2d8789] cursor-pointer"
+                          >
+                            <History size={13} />
+                            History
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openResetPassword({ patient_id: patient.patient_id, full_name: patient.full_name || 'Patient' })}
+                            title={t('reception_patients.reset_password', 'Reset Password')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-amber-700 transition hover:border-amber-300 hover:bg-amber-100 cursor-pointer"
+                          >
+                            <KeyRound size={13} />
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDeletePatient({
+                              patient_id: patient.patient_id,
+                              full_name: patient.full_name || 'Patient',
+                              family_members_count: Number(patient.summary?.family_members_count || 0),
+                            })}
+                            title={t('reception_patients.delete_patient', 'Delete Patient')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[10px] font-black uppercase tracking-wider text-red-600 transition hover:border-red-300 hover:bg-red-100 cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )) : !isRegistryLoading && (
@@ -789,22 +922,67 @@ export default function PatientRecords() {
         </div>
         <div className="sm:hidden divide-y divide-gray-100">
           {patients.map((patient) => (
-            <button key={patient.patient_id} onClick={() => fetchPatientDetail(patient)} className="block w-full p-4 text-left transition-colors even:bg-slate-50/40 hover:bg-teal-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">
-              <div className="mb-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
-                {patient.patient_uuid && <span className="text-teal-800">{formatPatientRegistration(patient.patient_uuid)}</span>}
+            <div key={patient.patient_id} className="p-4 text-left transition-colors even:bg-slate-50/40 hover:bg-teal-50/70">
+              <button type="button" onClick={() => fetchPatientDetail(patient)} className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600">
+                <div className="mb-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold">
+                  {patient.patient_uuid && <span className="text-teal-800">{formatPatientRegistration(patient.patient_uuid)}</span>}
+                </div>
+                <p className="text-sm font-bold text-slate-900">{patient.full_name}</p>
+                <p className="mt-1 text-xs font-medium text-slate-700">{[patient.mobile_no, patient.age ? `${patient.age}Y` : null, patient.gender].filter(Boolean).join(" · ")}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                  <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-gray-700">{formatCountLabel(patient.summary?.completed_appointments_count, t('patient_records.badges.clinical_visit', 'clinical visit'), t('patient_records.badges.clinical_visits', 'clinical visits'))}</span>
+                  <span title={t('patient_records.badges.doctor_rx_help', 'Consultations with a saved medicine or test')} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-emerald-700">{patient.summary?.prescriptions_count || 0} {t('patient_records.badges.doctor_rx', 'Doctor Rx')}</span>
+                  <span className="rounded-full border border-violet-100 bg-violet-50 px-2.5 py-1 text-violet-700">{formatCountLabel(patient.summary?.medicine_pickups_count, t('patient_records.badges.medicine_pickup', 'medicine pickup'), t('patient_records.badges.medicine_pickups', 'medicine pickups'))}</span>
+                  <span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-sky-700">{patient.summary?.family_members_count || 0} {t('patient_records.badges.family', 'family')}</span>
+                </div>
+              </button>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => fetchPatientDetail(patient)} className="inline-flex items-center gap-2 rounded-lg bg-[#549E9E] px-3.5 py-2 text-[11px] font-semibold text-white">
+                  <FileText size={14} /> {t('patient_records.table.open_record', 'Open Record')}
+                </button>
+                {isDoctor && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={loadingActionKey === `edit:${patient.patient_id}`}
+                      onClick={() => void openEditPatientFromLookup(patient)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-white disabled:opacity-60"
+                    >
+                      {loadingActionKey === `edit:${patient.patient_id}` ? <Loader2 size={13} className="animate-spin" /> : <Pencil size={13} />}
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openHistory({ patient_id: patient.patient_id, full_name: patient.full_name || 'Patient' })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-600"
+                    >
+                      <History size={13} />
+                      History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openResetPassword({ patient_id: patient.patient_id, full_name: patient.full_name || 'Patient' })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-amber-700"
+                    >
+                      <KeyRound size={13} />
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDeletePatient({
+                        patient_id: patient.patient_id,
+                        full_name: patient.full_name || 'Patient',
+                        family_members_count: Number(patient.summary?.family_members_count || 0),
+                      })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-red-600"
+                    >
+                      <Trash2 size={13} />
+                      Delete
+                    </button>
+                  </>
+                )}
               </div>
-              <p className="text-sm font-bold text-slate-900">{patient.full_name}</p>
-              <p className="mt-1 text-xs font-medium text-slate-700">{[patient.mobile_no, patient.age ? `${patient.age}Y` : null, patient.gender].filter(Boolean).join(" · ")}</p>
-              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-gray-700">{formatCountLabel(patient.summary?.completed_appointments_count, t('patient_records.badges.clinical_visit', 'clinical visit'), t('patient_records.badges.clinical_visits', 'clinical visits'))}</span>
-                <span title={t('patient_records.badges.doctor_rx_help', 'Consultations with a saved medicine or test')} className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-emerald-700">{patient.summary?.prescriptions_count || 0} {t('patient_records.badges.doctor_rx', 'Doctor Rx')}</span>
-                <span className="rounded-full border border-violet-100 bg-violet-50 px-2.5 py-1 text-violet-700">{formatCountLabel(patient.summary?.medicine_pickups_count, t('patient_records.badges.medicine_pickup', 'medicine pickup'), t('patient_records.badges.medicine_pickups', 'medicine pickups'))}</span>
-                <span className="rounded-full border border-sky-100 bg-sky-50 px-2.5 py-1 text-sky-700">{patient.summary?.family_members_count || 0} {t('patient_records.badges.family', 'family')}</span>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#549E9E] px-4 py-2 text-[11px] font-semibold text-white">
-                <FileText size={14} /> {t('patient_records.table.open_record', 'Open Record')}
-              </span>
-            </button>
+            </div>
           ))}
         </div>
         <Pagination currentPage={patientPage} totalPages={patientTotalPages} onPageChange={setPatientPage} />
@@ -821,7 +999,48 @@ export default function PatientRecords() {
                   {selectedPatient.patient.patient_uuid} • {selectedPatient.patient.mobile_no || "No mobile"} • {selectedSubject.scope === "ALL" ? t('patient_records.modal.all_linked_visits', 'All linked records') : selectedSubject.scope === "SELF" ? t('patient_records.modal.self', 'Self') : selectedSubject.label}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {isDoctor && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={loadingActionKey === `edit:${selectedPatient.patient.patient_id}`}
+                      onClick={() => void openEditPatientFromLookup(selectedPatient.patient)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#549E9E] px-3.5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-sm transition hover:bg-[#397f80] disabled:opacity-60 cursor-pointer"
+                    >
+                      {loadingActionKey === `edit:${selectedPatient.patient.patient_id}` ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={14} />}
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openHistory({ patient_id: selectedPatient.patient.patient_id, full_name: selectedPatient.patient.full_name || 'Patient' })}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-600 transition hover:border-[#549E9E] hover:text-[#2d8789] cursor-pointer"
+                    >
+                      <History size={14} />
+                      History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openResetPassword({ patient_id: selectedPatient.patient.patient_id, full_name: selectedPatient.patient.full_name || 'Patient' })}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-black uppercase tracking-wider text-amber-700 transition hover:border-amber-300 hover:bg-amber-100 cursor-pointer"
+                    >
+                      <KeyRound size={14} />
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDeletePatient({
+                        patient_id: selectedPatient.patient.patient_id,
+                        full_name: selectedPatient.patient.full_name || 'Patient',
+                        family_members_count: Array.isArray(selectedPatient.family_members) ? selectedPatient.family_members.length : 0,
+                      })}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-black uppercase tracking-wider text-red-600 transition hover:border-red-300 hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                      Delete
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   disabled={isAllVisitsLoading || isHistoryLoading || !hasPrintableHistory}
@@ -876,18 +1095,55 @@ export default function PatientRecords() {
                       {selectedPatient.family_members.map((member: FamilyMember) => {
                         const isSelected = selectedSubject.scope === "FAMILY_MEMBER" && selectedSubject.familyMemberId === member.family_member_id;
                         const summary = member.summary || {};
+                        const isFamilyEditLoading = loadingActionKey === `edit-family:${selectedPatient.patient.patient_id}:${member.family_member_id}`;
                         return (
-                          <button
-                            key={member.family_member_id}
-                            onClick={() => setSelectedSubject({ scope: "FAMILY_MEMBER", familyMemberId: member.family_member_id, label: `${member.full_name} (${member.relationship})` })}
-                            className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-all ${isSelected ? "border-violet-600 bg-violet-600 text-white shadow-sm" : "border-violet-100 bg-violet-50/40 text-slate-700 hover:border-violet-300 hover:bg-violet-50"}`}
-                          >
-                            <span className="min-w-0">
-                              <span className="block truncate text-[11px] font-black uppercase tracking-wide">{member.full_name}</span>
-                              <span className={`mt-0.5 block truncate text-[10px] font-medium ${isSelected ? "text-white/80" : "text-violet-600"}`}>{[member.relationship, member.age ? `${member.age}Y` : null, member.gender].filter(Boolean).join(' · ')}</span>
-                            </span>
-                            <span className={`shrink-0 whitespace-nowrap text-[10px] font-bold ${isSelected ? "text-white" : "text-slate-500"}`}>{summary.completed_appointments_count || 0} visits <span className={isSelected ? "text-white/50" : "text-slate-300"}>·</span> {summary.prescriptions_count || 0} Rx <span className={isSelected ? "text-white/50" : "text-slate-300"}>·</span> {summary.medicine_pickups_count || 0} pickups</span>
-                          </button>
+                          <div key={member.family_member_id} className="flex min-h-12 items-stretch gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSubject({ scope: "FAMILY_MEMBER", familyMemberId: member.family_member_id, label: `${member.full_name} (${member.relationship})` })}
+                              className={`flex flex-1 min-w-0 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-all ${isSelected ? "border-violet-600 bg-violet-600 text-white shadow-sm" : "border-violet-100 bg-violet-50/40 text-slate-700 hover:border-violet-300 hover:bg-violet-50"}`}
+                            >
+                              <span className="min-w-0">
+                                <span className="block truncate text-[11px] font-black uppercase tracking-wide">{member.full_name}</span>
+                                <span className={`mt-0.5 block truncate text-[10px] font-medium ${isSelected ? "text-white/80" : "text-violet-600"}`}>{[member.relationship, member.age ? `${member.age}Y` : null, member.gender].filter(Boolean).join(' · ')}</span>
+                              </span>
+                              <span className={`shrink-0 whitespace-nowrap text-[10px] font-bold ${isSelected ? "text-white" : "text-slate-500"}`}>{summary.completed_appointments_count || 0} visits <span className={isSelected ? "text-white/50" : "text-slate-300"}>·</span> {summary.prescriptions_count || 0} Rx <span className={isSelected ? "text-white/50" : "text-slate-300"}>·</span> {summary.medicine_pickups_count || 0} pickups</span>
+                            </button>
+                            {isDoctor && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isFamilyEditLoading}
+                                  onClick={() => void openEditFamilyMemberFromLookup(selectedPatient.patient, {
+                                    family_member_id: member.family_member_id,
+                                    full_name: member.full_name,
+                                    relationship: member.relationship,
+                                    age: Number(member.age || 0),
+                                    gender: member.gender || 'other',
+                                  })}
+                                  title={`Edit ${member.full_name}`}
+                                  aria-label={`Edit ${member.full_name}`}
+                                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white px-2.5 text-orange-700 transition hover:bg-orange-50 disabled:opacity-60 cursor-pointer"
+                                >
+                                  {isFamilyEditLoading ? <Loader2 size={13} className="animate-spin" /> : <Pencil size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openDeleteFamilyMember({
+                                    patient_id: selectedPatient.patient.patient_id,
+                                    family_member_id: member.family_member_id,
+                                    full_name: member.full_name,
+                                    relationship: member.relationship,
+                                  })}
+                                  title={`Delete ${member.full_name}`}
+                                  aria-label={`Delete ${member.full_name}`}
+                                  className="inline-flex shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 px-2.5 text-red-600 transition hover:bg-red-100 cursor-pointer"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
+                            )}
+                          </div>
                         );
                       })}
                     </div>
@@ -1182,6 +1438,9 @@ export default function PatientRecords() {
             </PrescriptionPreviewPaper>
           </div>
         </div>, document.body)}
+
+      <PatientManagementModals {...patientManagementModalProps} />
+      {isDoctor && <RecentlyDeletedModal {...recentlyDeletedModalProps} />}
     </div>
   );
 }

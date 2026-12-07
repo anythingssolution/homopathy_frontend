@@ -742,6 +742,7 @@
     "status": "स्थिति",
     "all_statuses": "सभी स्थितियाँ",
     "pending": "लंबित",
+    "confirmed": "कन्फर्म",
     "completed": "पूरा हुआ",
     "cancelled": "रद्द",
     "today": "आज",

@@ -366,20 +366,19 @@ export type RepeatSamePrintBlock = {
   value: string;
 };
 
-const formatMonthCount = (months: number, isHi: boolean) => {
-  if (isHi) {
-    return months === 1 ? "1 माह" : `${months} माह`;
+const formatCompactRepeatSameCode = (
+  kind: "S" | "R",
+  months: number,
+  durationDays: number,
+): string => {
+  if (months > 0) {
+    return `${months}m${kind}`;
   }
-  return months === 1 ? "1 month" : `${months} months`;
-};
-
-const formatDayCount = (days: number, isHi: boolean) => {
-  const safeDays = Number(days) || 0;
-  if (safeDays <= 0) return isHi ? "हाँ" : "Yes";
-  if (isHi) {
-    return safeDays === 1 ? "1 दिन" : `${safeDays} दिन`;
+  const safeDays = Number(durationDays) || 0;
+  if (safeDays > 0) {
+    return `${safeDays}d${kind}`;
   }
-  return safeDays === 1 ? "1 day" : `${safeDays} days`;
+  return kind;
 };
 
 export const getRepeatSamePrintBlocks = ({
@@ -388,7 +387,6 @@ export const getRepeatSamePrintBlocks = ({
   repeatMonths = 0,
   sameMonths = 0,
   durationDays,
-  isHi = false,
 }: {
   isRepeat?: boolean;
   isSame?: boolean;
@@ -399,6 +397,7 @@ export const getRepeatSamePrintBlocks = ({
 }): RepeatSamePrintBlock[] => {
   const repeatCount = Number(repeatMonths || 0);
   const sameCount = Number(sameMonths || 0);
+  const safeDurationDays = Number(durationDays || 0);
   const showRepeat = Boolean(isRepeat) || repeatCount > 0;
   const showSame = Boolean(isSame) || sameCount > 0;
   const blocks: RepeatSamePrintBlock[] = [];
@@ -406,27 +405,34 @@ export const getRepeatSamePrintBlocks = ({
   if (showSame) {
     blocks.push({
       key: "same",
-      label: isHi ? "समान" : "SAME",
-      value:
-        sameCount > 0
-          ? formatMonthCount(sameCount, Boolean(isHi))
-          : formatDayCount(Number(durationDays || 0), Boolean(isHi)),
+      label: "",
+      value: formatCompactRepeatSameCode("S", sameCount, safeDurationDays),
     });
   }
 
   if (showRepeat) {
     blocks.push({
       key: "repeat",
-      label: isHi ? "दोहराएँ" : "REPEAT",
-      value:
-        repeatCount > 0
-          ? formatMonthCount(repeatCount, Boolean(isHi))
-          : formatDayCount(Number(durationDays || 0), Boolean(isHi)),
+      label: "",
+      value: formatCompactRepeatSameCode("R", repeatCount, safeDurationDays),
     });
   }
 
   return blocks;
 };
+
+export const formatRepeatSameShortText = (args: {
+  isRepeat?: boolean;
+  isSame?: boolean;
+  repeatMonths?: number | string | null;
+  sameMonths?: number | string | null;
+  durationDays?: number | string | null;
+  isHi?: boolean;
+}): string =>
+  getRepeatSamePrintBlocks(args)
+    .map((block) => block.value)
+    .filter(Boolean)
+    .join(" ");
 
 export const compactPrintedQuickFormula = (value?: string | null): string =>
   String(value || '')

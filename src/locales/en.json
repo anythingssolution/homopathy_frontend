@@ -742,6 +742,7 @@
     "status": "Status",
     "all_statuses": "All Statuses",
     "pending": "Pending",
+    "confirmed": "Confirmed",
     "completed": "Completed",
     "cancelled": "Cancelled",
     "today": "Today",

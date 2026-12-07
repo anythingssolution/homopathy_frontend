@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canConsultFromSessionList } from './doctorListSession';
+import {
+  buildDoctorAppointmentsQueryParams,
+  canConsultFromSessionList,
+  getDoctorAppointmentRowStyle,
+  orderDoctorAppointmentsForDisplay,
+} from './doctorListSession';
 
 const appointment = { fk_slot_id: 1, fk_branch_id: 2, appointment_date: '2026-10-31' };
 const active = { slotId: 1, branchId: 2, hasOpenSession: true, today: '2026-10-31' };
@@ -22,4 +27,62 @@ test('serialized midnight date uses the local clinic day when checking session a
   const serializedDate = new Date(2026, 9, 31).toISOString();
   assert.equal(canConsultFromSessionList('all', { ...appointment, appointment_date: serializedDate }, active), true);
   assert.equal(canConsultFromSessionList('all', { ...appointment, appointment_date: 'invalid' }, active), false);
+});
+
+test('buildDoctorAppointmentsQueryParams includes completed visits when All Statuses is active in Current Session', () => {
+  const allParams = buildDoctorAppointmentsQueryParams({
+    selectedBranchId: 2,
+    filterDate: '2026-12-07',
+    filterStatus: 'all',
+    patientSearch: '',
+    listSession: 'current',
+  });
+  assert.equal(allParams.get('include_consulted'), 'true');
+  assert.equal(allParams.get('status'), null);
+  assert.equal(allParams.get('session_scope'), null);
+
+  const pendingParams = buildDoctorAppointmentsQueryParams({
+    selectedBranchId: 2,
+    filterDate: '2026-12-07',
+    filterStatus: 'Pending',
+    patientSearch: '',
+    listSession: 'current',
+  });
+  assert.equal(pendingParams.get('status'), 'Pending');
+  assert.equal(pendingParams.get('include_consulted'), null);
+});
+
+test('orderDoctorAppointmentsForDisplay places active visits above completed visits for All Statuses', () => {
+  const rows = [
+    { appointment_id: 1, status: 'Confirmed' },
+    { appointment_id: 2, status: 'Completed' },
+    { appointment_id: 3, status: 'Pending' },
+    { appointment_id: 4, status: 'Completed' },
+  ];
+  assert.deepEqual(
+    orderDoctorAppointmentsForDisplay(rows, 'all').map((r) => r.appointment_id),
+    [1, 3, 2, 4],
+  );
+  assert.deepEqual(
+    orderDoctorAppointmentsForDisplay(rows, 'Completed').map((r) => r.appointment_id),
+    [1, 2, 3, 4],
+  );
+});
+
+test('getDoctorAppointmentRowStyle returns balanced mid-tone row and border classes by status and queue', () => {
+  const completed = getDoctorAppointmentRowStyle({ status: 'Completed', queue_bucket: 'NOT_ARRIVED' });
+  assert.match(completed.rowClass, /\bbg-blue-50\b/);
+  assert.match(completed.borderClass, /border-l-blue-500/);
+
+  const pending = getDoctorAppointmentRowStyle({ status: 'Pending', queue_bucket: 'NOT_ARRIVED' });
+  assert.match(pending.rowClass, /bg-amber-50\/90/);
+  assert.match(pending.borderClass, /border-l-amber-500/);
+
+  const ready = getDoctorAppointmentRowStyle({ status: 'Confirmed', queue_bucket: 'READY' });
+  assert.match(ready.rowClass, /bg-\[#549E9E\]\/10/);
+  assert.match(ready.borderClass, /border-l-\[#2d8789\]/);
+
+  const confirmed = getDoctorAppointmentRowStyle({ status: 'Confirmed', queue_bucket: 'WAITING' });
+  assert.match(confirmed.rowClass, /\bbg-emerald-50\b/);
+  assert.match(confirmed.borderClass, /border-l-emerald-500/);
 });
