@@ -98,7 +98,9 @@ export default function AllVisitsPrint({ patient, visits, lang = 'en' }: AllVisi
               </div>
 
               <PrescriptionPatientInfo
-                address={patient?.address || patient?.patient_address || [patient?.area_name, patient?.city, patient?.state_name, patient?.pincode].filter(Boolean).join(', ')}
+                postalCode={patient?.pincode || patient?.patient_pincode}
+                country={patient?.country_name || patient?.patient_country_name}
+                address={patient?.address || patient?.patient_address || [patient?.area_name, patient?.city, patient?.state_name, patient?.pincode, patient?.country_name].filter(Boolean).join(', ')}
                 patientId={patient?.patient_uuid}
                 name={patient?.full_name || patient?.patient_full_name}
                 age={patient?.age}

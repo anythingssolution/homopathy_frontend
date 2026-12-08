@@ -1,3 +1,5 @@
+import { isIndianAddress, postalInput, postalCodeValid } from '../../utils/postalCode';
+import CountryInput from '../CountryInput';
 import AddressSuggestionInput from '../AddressSuggestionInput';
 import React, { useState, useEffect } from "react";
 import { X, Save, Loader2 } from "lucide-react";
@@ -17,7 +19,7 @@ interface PatientDetailsEditModalProps {
     area_name: string;
     ward_no: string;
     vidhan_sabha: string;
-    state_name: string;
+    state_name: string; country_name: string;
     pincode: string;
     city: string;
   };
@@ -31,7 +33,7 @@ interface PatientDetailsEditModalProps {
     area_name: string;
     ward_no: string;
     vidhan_sabha: string;
-    state_name: string;
+    state_name: string; country_name: string;
     pincode: string;
     city: string;
   }) => Promise<void>;
@@ -50,7 +52,7 @@ export default function PatientDetailsEditModal({
   const [gender, setGender] = useState("");
   const [mobileNo, setMobileNo] = useState("");
   const [areaName, setAreaName] = useState("");
-  const [extraAddress, setExtraAddress] = useState({ ward_no: "", vidhan_sabha: "", state_name: "" });
+  const [extraAddress, setExtraAddress] = useState({ ward_no: "", vidhan_sabha: "", country_name: "", state_name: "" });
   const [pincode, setPincode] = useState("");
   const [city, setCity] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -64,7 +66,7 @@ export default function PatientDetailsEditModal({
       setGender(patientData.gender || "");
       setMobileNo(patientData.mobile_no || "");
       setAreaName(patientData.area_name || "");
-      setExtraAddress({ ward_no: patientData.ward_no || "", vidhan_sabha: patientData.vidhan_sabha || "", state_name: patientData.state_name || "" });
+      setExtraAddress({ ward_no: patientData.ward_no || "", vidhan_sabha: patientData.vidhan_sabha || "", country_name: patientData.country_name || "", state_name: patientData.state_name || "" });
       setPincode(patientData.pincode || "");
       setCity(patientData.city || "");
       setErrors({});
@@ -103,8 +105,8 @@ export default function PatientDetailsEditModal({
     } else if (trimmedArea.length > 150) {
       newErrors.area_name = "Area / Mohalla / Colony must be at most 150 characters";
     }
-    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
-      newErrors.pincode = "Pincode must contain exactly 6 digits";
+    if (pincode.trim() && !postalCodeValid(pincode.trim(), extraAddress.country_name)) {
+      newErrors.pincode = isIndianAddress(extraAddress.country_name) ? "Pincode must contain exactly 6 digits" : 'Enter a valid postal code (up to 20 letters, digits, spaces or hyphens).';
     }
     const trimmedCity = city.trim();
     if (!trimmedCity || trimmedCity.length > 100) {
@@ -132,7 +134,7 @@ export default function PatientDetailsEditModal({
         area_name: areaName.trim(),
         ward_no: extraAddress.ward_no.trim(),
         vidhan_sabha: extraAddress.vidhan_sabha.trim(),
-       state_name: extraAddress.state_name.trim(),
+       country_name: extraAddress.country_name.trim(), state_name: extraAddress.state_name.trim(),
         pincode: pincode.trim(),
         city: city.trim(),
       });
@@ -279,42 +281,17 @@ export default function PatientDetailsEditModal({
                 Address & Location
               </div>
 
-              <div>
-                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                  Area / Mohalla / Colony <span className="text-red-500">*</span>
-                </label>
-                <AddressSuggestionInput addressField={"area_name"} addressState={extraAddress.state_name} addressCity={city}
-                  type="text"
-                  required
-                  value={areaName}
-                  maxLength={150}
-                  onChange={(e) => setAreaName(e.target.value)}
-                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.area_name ? "border-red-400" : "border-gray-200"}`}
-                  disabled={isSaving}
-                />
-                {errors.area_name && <p className="text-red-500 text-xs mt-1">{errors.area_name}</p>}
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                    City <span className="text-red-500">*</span>
-                  </label>
-                  <AddressSuggestionInput addressField={"city"} addressState={extraAddress.state_name} addressCity={city}
-                    type="text"
-                    value={city}
-                    maxLength={100}
-                    onChange={(e) => setCity(e.target.value)}
-                    className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.city ? "border-red-400" : "border-gray-200"}`}
-                    disabled={isSaving}
-                  />
-                  {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
-                </div>
+                <CountryInput
+                  wrapperClassName="block"
+                  labelClassName="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5"
+                  className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E]"
+                  clearState={() => setExtraAddress(current => ({ ...current, state_name: '' }))} value={extraAddress.country_name} disabled={isSaving} onChange={val => setExtraAddress(current => ({ ...current, country_name: val }))} />
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
                     State <span className="text-red-500">*</span>
                   </label>
-                  <StateThemeDropdown
+                  <StateThemeDropdown country={extraAddress.country_name}
                     value={extraAddress.state_name}
                     onChange={(val) => {
                       setExtraAddress((current) => ({ ...current, state_name: val }));
@@ -328,23 +305,51 @@ export default function PatientDetailsEditModal({
                     }}
                     disabled={isSaving}
                     buttonClassName={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.state_name ? "border-red-400" : "border-gray-200"}`}
-                    placeholder="Select State"
+                    placeholder="Select or type state / province"
                     hasError={Boolean(errors.state_name)}
                   />
                   {errors.state_name && <p className="text-red-500 text-xs mt-1">{errors.state_name}</p>}
                 </div>
               </div>
-
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                    City <span className="text-red-500">*</span>
+                  </label>
+                  <AddressSuggestionInput required addressField={"city"} addressCountry={extraAddress.country_name} addressState={extraAddress.state_name} addressCity={city}
+                    type="text"
+                    value={city}
+                    maxLength={100}
+                    onChange={(e) => setCity(e.target.value)}
+                    className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.city ? "border-red-400" : "border-gray-200"}`}
+                    disabled={isSaving}
+                  />
+                  {errors.city && <p className="text-red-500 text-xs mt-1">{errors.city}</p>}
+                </div>
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
+                  Area / Mohalla / Colony <span className="text-red-500">*</span>
+                </label>
+                <AddressSuggestionInput addressField={"area_name"} addressCountry={extraAddress.country_name} addressState={extraAddress.state_name} addressCity={city}
+                  type="text"
+                  required
+                  value={areaName}
+                  maxLength={150}
+                  onChange={(e) => setAreaName(e.target.value)}
+                  className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.area_name ? "border-red-400" : "border-gray-200"}`}
+                  disabled={isSaving}
+                />
+                {errors.area_name && <p className="text-red-500 text-xs mt-1">{errors.area_name}</p>}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                    Pincode
+                    {isIndianAddress(extraAddress.country_name) ? 'Pincode' : 'Postal / ZIP code'} (Optional)
                   </label>
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode={isIndianAddress(extraAddress.country_name) ? 'numeric' : 'text'}
                     value={pincode}
-                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onChange={(e) => setPincode(postalInput(e.target.value, extraAddress.country_name))}
                     className={`w-full px-4 py-2 border rounded-lg text-sm font-bold text-gray-800 transition-all focus:outline-none focus:ring-4 focus:ring-[#549E9E]/10 focus:border-[#549E9E] ${errors.pincode ? "border-red-400" : "border-gray-200"}`}
                     disabled={isSaving}
                   />
@@ -352,7 +357,7 @@ export default function PatientDetailsEditModal({
                 </div>
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                    Ward No.
+                    Ward No. (Optional)
                   </label>
                   <input
                     type="text"
@@ -367,9 +372,9 @@ export default function PatientDetailsEditModal({
 
               <div>
                 <label className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1.5">
-                  Vidhan Sabha
+                  Vidhan Sabha (Optional)
                 </label>
-                <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={extraAddress.state_name} addressCity={city}
+                <AddressSuggestionInput addressField={"vidhan_sabha"} addressCountry={extraAddress.country_name} addressState={extraAddress.state_name} addressCity={city}
                   type="text"
                   value={extraAddress.vidhan_sabha}
                   maxLength={150}

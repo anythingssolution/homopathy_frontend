@@ -2265,6 +2265,10 @@
     }
   },
   "patient_registration": {
+    "postal_code": "पोस्टल / ज़िप कोड",
+    "select_state": "राज्य / प्रांत चुनें या लिखें",
+    "error_city": "शहर आवश्यक है",
+    "country_optional": "देश (वैकल्पिक)",
     "state_name": "राज्य",
     "nav_button": "मरीज पंजीकरण",
     "eyebrow": "मरीज पंजीकरण",
@@ -2460,6 +2464,7 @@
       "card_note": "अंतिम परामर्श से कैलेंडर महीने · कार्ड की गिनती सूची के फिल्टर से पहले की है"
     },
     "location": {
+      "country_name": "देश",
       "title": "स्थान अनुसार मरीज",
       "subtitle": "See where patients come from and open their records.",
       "state_name": "राज्य",
@@ -2467,7 +2472,7 @@
       "vidhan_sabha": "विधान सभा",
       "area_name": "क्षेत्र / कॉलोनी",
       "ward_no": "वार्ड",
-      "pincode": "पिनकोड",
+      "pincode": "पिन / पोस्टल कोड",
       "missing": "पता दर्ज नहीं है",
       "group_by": "समूह",
       "count_mode": "गिनती",

@@ -1,3 +1,5 @@
+import { isIndianAddress, postalInput, postalCodeValid } from '../../utils/postalCode';
+import CountryInput from '../CountryInput';
 import AddressSuggestionInput from '../AddressSuggestionInput';
 import { formatPatientRegistration } from '../../utils/patientRegistration';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,7 +37,7 @@ type RegisteredPatient = {
   area_name: string | null;
   ward_no: string | null;
   vidhan_sabha: string | null;
-  state_name: string | null;
+  state_name: string | null; country_name: string | null;
   pincode: string | null;
   city: string | null;
   description: string | null;
@@ -159,7 +161,7 @@ const emptyForm = {
   address: '',
   ward_no: '',
   vidhan_sabha: '',
- state_name: '',
+ country_name: 'India', state_name: '',
   pincode: '',
   city: '',
   description: '',
@@ -250,7 +252,7 @@ export default function PatientRegistration() {
       address: patient.area_name || patient.address || '',
       ward_no: patient.ward_no || '',
       vidhan_sabha: patient.vidhan_sabha || '',
-     state_name: patient.state_name || '',
+     country_name: patient.country_name || '', state_name: patient.state_name || '',
       pincode: patient.pincode || '',
       city: patient.city || '',
       description: patient.description || '',
@@ -288,12 +290,16 @@ export default function PatientRegistration() {
       setFormError(t('patient_registration.error_area', 'Area / Mohalla / Colony is required'));
       return;
     }
+    if (!form.city.trim()) {
+      setFormError(t('patient_registration.error_city', 'City is required'));
+      return;
+    }
     if (!form.state_name.trim()) {
       setFormError(t('patient_registration.error_state', 'State is required'));
       return;
     }
-    if (form.pincode.trim() && !/^\d{6}$/.test(form.pincode.trim())) {
-      setFormError(t('patient_registration.error_pincode'));
+    if (form.pincode.trim() && !postalCodeValid(form.pincode.trim(), form.country_name)) {
+      setFormError(isIndianAddress(form.country_name) ? t('patient_registration.error_pincode') : 'Enter a valid postal code (up to 20 letters, digits, spaces or hyphens).');
       return;
     }
 
@@ -319,7 +325,7 @@ export default function PatientRegistration() {
           address: form.address.trim() || null,
           ward_no: form.ward_no.trim() || null,
           vidhan_sabha: form.vidhan_sabha.trim() || null,
-         state_name: form.state_name.trim(),
+         country_name: form.country_name.trim() || null, state_name: form.state_name.trim(),
           pincode: form.pincode.trim() || null,
           city: form.city.trim() || null,
           description: form.description.trim() || null,
@@ -665,11 +671,39 @@ export default function PatientRegistration() {
                 />
               </label>
 
+              <CountryInput
+                wrapperClassName="block sm:col-span-2"
+                labelClassName="text-[10px] font-black uppercase tracking-widest text-slate-500"
+                className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                clearState={() => setForm(current => ({ ...current, state_name: '' }))} value={form.country_name} disabled={isSaving} onChange={val => setForm(current => ({ ...current, country_name: val }))} />
+              <div className="block sm:col-span-2">
+                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
+                  {t('patient_registration.state_name', 'State')} <span className="text-red-500">*</span>
+                </label>
+                <StateThemeDropdown country={form.country_name}
+                  value={form.state_name}
+                  onChange={(val) => setForm((current) => ({ ...current, state_name: val }))}
+                  buttonClassName="h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E] bg-white"
+                  placeholder={t('patient_registration.select_state', 'Select State')}
+                />
+              </div>
+              <label className="block sm:col-span-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                  {t('patient_registration.city')} <span className="text-red-500">*</span>
+                </span>
+                <AddressSuggestionInput required addressField={"city"} addressCountry={form.country_name} addressState={form.state_name} addressCity={form.city}
+                  value={form.city}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, city: event.target.value }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                />
+              </label>
               <label className="block sm:col-span-3">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                   {t('patient_registration.area')} <span className="text-red-500">*</span>
                 </span>
-                <AddressSuggestionInput addressField={"area_name"} addressState={form.state_name} addressCity={form.city}
+                <AddressSuggestionInput addressField={"area_name"} addressCountry={form.country_name} addressState={form.state_name} addressCity={form.city}
                   required
                   value={form.address}
                   onChange={(event) =>
@@ -678,10 +712,27 @@ export default function PatientRegistration() {
                   className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
                 />
               </label>
-
+              <label className="block sm:col-span-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                  {isIndianAddress(form.country_name) ? t('patient_registration.pincode') : t('patient_registration.postal_code')} ({t('common.optional', 'Optional')})
+                </span>
+                <input
+                  inputMode={isIndianAddress(form.country_name) ? 'numeric' : 'text'}
+                  pattern={isIndianAddress(form.country_name) ? '[0-9]{6}' : undefined}
+                  maxLength={isIndianAddress(form.country_name) ? 6 : 20}
+                  value={form.pincode}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      pincode: postalInput(event.target.value, form.country_name),
+                    }))
+                  }
+                  className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                />
+              </label>
               <label className="block sm:col-span-3">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {t('patient_registration.ward')}
+                  {t('patient_registration.ward')} ({t('common.optional', 'Optional')})
                 </span>
                 <input
                   value={form.ward_no}
@@ -691,59 +742,14 @@ export default function PatientRegistration() {
                   className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
                 />
               </label>
-
               <label className="block sm:col-span-2">
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {t('patient_registration.vidhan_sabha')}
+                  {t('patient_registration.vidhan_sabha')} ({t('common.optional', 'Optional')})
                 </span>
-                <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={form.state_name} addressCity={form.city}
+                <AddressSuggestionInput addressField={"vidhan_sabha"} addressCountry={form.country_name} addressState={form.state_name} addressCity={form.city}
                   value={form.vidhan_sabha}
                   onChange={(event) =>
                     setForm((current) => ({ ...current, vidhan_sabha: event.target.value }))
-                  }
-                  className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
-                />
-              </label>
-
-              <div className="block sm:col-span-2">
-                <label className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1.5">
-                  {t('patient_registration.state_name', 'State')} <span className="text-red-500">*</span>
-                </label>
-                <StateThemeDropdown
-                  value={form.state_name}
-                  onChange={(val) => setForm((current) => ({ ...current, state_name: val }))}
-                  buttonClassName="h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E] bg-white"
-                  placeholder={t('patient_registration.select_state', 'Select State')}
-                />
-              </div>
-
-              <label className="block sm:col-span-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {t('patient_registration.pincode')}
-                </span>
-                <input
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={form.pincode}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      pincode: event.target.value.replace(/\D/g, '').slice(0, 6),
-                    }))
-                  }
-                  className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {t('patient_registration.city')}
-                </span>
-                <AddressSuggestionInput addressField={"city"} addressState={form.state_name} addressCity={form.city}
-                  value={form.city}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, city: event.target.value }))
                   }
                   className="mt-1.5 h-11 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
                 />

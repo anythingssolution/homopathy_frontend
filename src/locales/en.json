@@ -2207,6 +2207,10 @@
     }
   },
   "patient_registration": {
+    "postal_code": "Postal / ZIP code",
+    "select_state": "Select or type state / province",
+    "error_city": "City is required",
+    "country_optional": "Country (optional)",
     "state_name": "State",
     "nav_button": "Patient Registration",
     "eyebrow": "Patient Registration",
@@ -2404,6 +2408,7 @@
       "card_note": "Calendar months since last consultation · Card counts are before list filters"
     },
     "location": {
+      "country_name": "Country",
       "title": "Location-wise Patients",
       "subtitle": "See where patients come from and open their records.",
       "state_name": "State",
@@ -2411,7 +2416,7 @@
       "vidhan_sabha": "Vidhan Sabha",
       "area_name": "Area / Colony",
       "ward_no": "Ward",
-      "pincode": "Pincode",
+      "pincode": "PIN / Postal code",
       "missing": "Address not recorded",
       "group_by": "Group by",
       "count_mode": "Count",

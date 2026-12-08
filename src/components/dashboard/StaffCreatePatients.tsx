@@ -1,3 +1,5 @@
+import { isIndianAddress, postalInput } from '../../utils/postalCode';
+import CountryInput from '../CountryInput';
 import AddressSuggestionInput from '../AddressSuggestionInput';
 import { formatPatientRegistration } from '../../utils/patientRegistration';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -183,7 +185,7 @@ export default function StaffCreatePatients() {
     date_of_birth: '',
     gender: 'other',
     email: '', address: '', ward_no: '', vidhan_sabha: '',
-    state_name: '', pincode: '', city: '',
+    country_name: 'India', state_name: '', pincode: '', city: '',
   });
 
   const genderOptions = [
@@ -374,6 +376,10 @@ export default function StaffCreatePatients() {
       setFormError(t('staff_patients.error_address', 'Area / Mohalla / Colony is required'));
       return;
     }
+    if (!form.city.trim()) {
+      setFormError(t('patient_registration.error_city', 'City is required'));
+      return;
+    }
     if (!form.state_name.trim()) {
       setFormError(t('staff_patients.error_state', 'State is required'));
       return;
@@ -401,7 +407,7 @@ export default function StaffCreatePatients() {
           address: form.address.trim(),
           ward_no: form.ward_no.trim(),
           vidhan_sabha: form.vidhan_sabha.trim(),
-          state_name: form.state_name.trim(),
+          country_name: form.country_name.trim() || null, state_name: form.state_name.trim(),
           pincode: form.pincode.trim(),
           city: form.city.trim(),
           registration_token: registrationToken,
@@ -419,7 +425,7 @@ export default function StaffCreatePatients() {
           ? t('staff_patients.success_create_id', { id: createdUuid })
           : t('staff_patients.success_create'),
       );
-      setForm({ full_name: '', mobile_no: '', age: '', date_of_birth: '', gender: 'other', email: '', address: '', ward_no: '', vidhan_sabha: '', state_name: '', pincode: '', city: '' });
+      setForm({ full_name: '', mobile_no: '', age: '', date_of_birth: '', gender: 'other', email: '', address: '', ward_no: '', vidhan_sabha: '', country_name: 'India', state_name: '', pincode: '', city: '' });
       resetMobileVerification();
       setCreatedFrom(todayIsoDate());
       setCreatedTo(todayIsoDate());
@@ -487,7 +493,7 @@ export default function StaffCreatePatients() {
                   <button
                     type="button"
                     onClick={() => {
-                      setForm((current) => ({ ...current, full_name: '', age: '', date_of_birth: '', gender: 'other', email: '', address: '', ward_no: '', vidhan_sabha: '', state_name: '', pincode: '', city: '' }));
+                      setForm((current) => ({ ...current, full_name: '', age: '', date_of_birth: '', gender: 'other', email: '', address: '', ward_no: '', vidhan_sabha: '', country_name: 'India', state_name: '', pincode: '', city: '' }));
                       resetMobileVerification();
                     }}
                     className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-4 text-[11px] font-black uppercase tracking-wider text-slate-600 hover:border-[#549E9E]"
@@ -613,37 +619,45 @@ export default function StaffCreatePatients() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {([
-                  ['email', 'Email', 255], ['address', 'Address', 150], ['ward_no', 'Ward No.', 50],
-                  ['vidhan_sabha', 'Vidhan Sabha', 150], ['state_name', 'State', 100], ['pincode', 'Pincode', 6], ['city', 'City', 100],
+                  ['email', 'Email', 255], ['country_name', 'Country', 100], ['state_name', 'State', 100],
+                  ['city', 'City', 100], ['address', 'Address', 150],
+                  ['pincode', isIndianAddress(form.country_name) ? 'Pincode' : 'Postal / ZIP code', isIndianAddress(form.country_name) ? 6 : 20],
+                  ['ward_no', 'Ward No.', 50], ['vidhan_sabha', 'Vidhan Sabha', 150],
                 ] as const).map(([field, label, maxLength]) => (
-                  field === 'state_name' ? (
+                  field === 'country_name' ? (
+                    <CountryInput key={field}
+                  wrapperClassName="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]"
+                  labelClassName="block"
+                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50"
+                  clearState={() => setForm(current => ({ ...current, state_name: '' }))} value={form.country_name} disabled={!mobileVerified} onChange={val => setForm(current => ({ ...current, country_name: val }))} />
+                  ) : field === 'state_name' ? (
                     <div key={field} className="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]">
                       <label className="block mb-2">
                         State <span className="text-red-500">*</span>
                       </label>
-                      <StateThemeDropdown
+                      <StateThemeDropdown country={form.country_name}
                         value={form.state_name}
                         onChange={(val) => setForm((current) => ({ ...current, state_name: val }))}
                         disabled={!mobileVerified}
-                        buttonClassName="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50 bg-white"
+                        buttonClassName="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50"
                         placeholder={t('patient_registration.select_state', 'Select State')}
                       />
                     </div>
                   ) : (
                     <label key={field} className="block text-[10px] font-black uppercase tracking-widest text-[#549E9E]">
-                      {field === 'address' ? (
+                      {field === 'address' || field === 'city' ? (
                         <>
-                          Area / Mohalla / Colony <span className="text-red-500">*</span>
+                          {field === 'city' ? t('patient_registration.city') : t('patient_registration.area')} <span className="text-red-500">*</span>
                         </>
                       ) : (
-                        t(`staff_patients.optional_${field}`, `${label} (Optional)`)
+                        field === 'pincode' && !isIndianAddress(form.country_name) ? `${t('patient_registration.postal_code')} (${t('common.optional', 'Optional')})` : t(`staff_patients.optional_${field}`, `${label} (Optional)`)
                       )}
-                      <AddressSuggestionInput addressField={field === 'address' ? 'area_name' : field === 'city' || field === 'vidhan_sabha' ? field : undefined} addressState={form.state_name} addressCity={form.city} type={field === 'email' ? 'email' : 'text'} value={form[field]}
-                        required={field === 'address'}
+                      <AddressSuggestionInput addressField={field === 'address' ? 'area_name' : field === 'city' || field === 'vidhan_sabha' ? field : undefined} addressCountry={form.country_name} addressState={form.state_name} addressCity={form.city} type={field === 'email' ? 'email' : 'text'} value={form[field]}
+                        required={field === 'address' || field === 'city'}
                         maxLength={maxLength} disabled={!mobileVerified}
-                        inputMode={field === 'pincode' ? 'numeric' : undefined}
-                        pattern={field === 'pincode' ? '[0-9]{6}' : undefined}
-                        onChange={event => setForm(current => ({ ...current, [field]: field === 'pincode' ? event.target.value.replace(/\D/g, '') : event.target.value }))}
+                        inputMode={field === 'pincode' && isIndianAddress(form.country_name) ? 'numeric' : undefined}
+                        pattern={field === 'pincode' && isIndianAddress(form.country_name) ? '[0-9]{6}' : undefined}
+                        onChange={event => setForm(current => ({ ...current, [field]: field === 'pincode' ? postalInput(event.target.value, form.country_name) : event.target.value }))}
                         className="mt-2 h-11 w-full rounded-xl border border-slate-200 px-4 text-sm font-semibold normal-case tracking-normal outline-none focus:border-[#549E9E] disabled:bg-slate-50" />
                     </label>
                   )

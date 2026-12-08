@@ -1,11 +1,11 @@
 export type LocationPatient = {
   subject_key: string; patient_id: number; family_member_id?: number | null;
   patient_uuid: string; patient_full_name: string; patient_mobile_no?: string;
-  city?: string; state_name?: string; vidhan_sabha?: string; area_name?: string; ward_no?: string; pincode?: string;
+  country_name?: string; city?: string; state_name?: string; vidhan_sabha?: string; area_name?: string; ward_no?: string; pincode?: string;
   can_open_record?: boolean | number;
   registered_date?: string; consultations: number; last_consultation?: string | null; address_inherited: boolean;
 };
-export const LOCATION_FIELDS = ['state_name','city','vidhan_sabha','area_name','ward_no','pincode'] as const;
+export const LOCATION_FIELDS = ['country_name','state_name','city','vidhan_sabha','area_name','ward_no','pincode'] as const;
 export type LocationField = typeof LOCATION_FIELDS[number];
 export const cleanLocation = (value: unknown) => {
   const text = String(value ?? '').normalize('NFKC').trim().replace(/\s+/g,' ');
@@ -31,12 +31,16 @@ export const normalizeReportState = (value: unknown) => {
   return STATE_ALIASES[key] || text.toUpperCase();
 };
 export const groupLocationPatients = (patients: LocationPatient[], field: LocationField) => {
-  const groups = new Map<string, { key:string; name:string; city:string; patients:LocationPatient[]; consultations:number; last:string }>();
+  const groups = new Map<string, { key:string; name:string; country:string; city:string; patients:LocationPatient[]; consultations:number; last:string }>();
   for (const patient of patients) {
-    const name = field === 'state_name' ? normalizeReportState(patient[field]) : cleanLocation(patient[field]);
+    const countryName = cleanLocation(patient.country_name);
+    const name = field === 'state_name' && (!countryName || countryName.toLowerCase() === 'india') ? normalizeReportState(patient[field]) : cleanLocation(patient[field]);
     const city = name && (field === 'ward_no' || field === 'area_name') ? cleanLocation(patient.city) : '';
-    const key = JSON.stringify([name.toLocaleLowerCase(),city.toLocaleLowerCase()]);
-    if (!groups.has(key)) groups.set(key,{key,name,city,patients:[],consultations:0,last:''});
+    const country = name && field !== 'country_name' ? countryName : '';
+    const parts = [name.toLocaleLowerCase(), city.toLocaleLowerCase()];
+    if (country) parts.push(country.toLocaleLowerCase());
+    const key = JSON.stringify(parts);
+    if (!groups.has(key)) groups.set(key,{key,name,city,country,patients:[],consultations:0,last:''});
     const group = groups.get(key)!;
     group.patients.push(patient); group.consultations += Number(patient.consultations || 0);
     if (String(patient.last_consultation || '') > group.last) group.last = String(patient.last_consultation);

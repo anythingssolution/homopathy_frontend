@@ -1,3 +1,4 @@
+import { isIndianAddress, postalInput, postalCodeValid } from '../../utils/postalCode';
 import AddressSuggestionInput from '../AddressSuggestionInput';
 import PatientAddressExtraFields from '../PatientAddressExtraFields';
 import { profileAreaValue } from '../../utils/profileAddress';
@@ -32,7 +33,7 @@ export default function Profile() {
     area_name: '',
     ward_no: '',
     vidhan_sabha: '',
-   state_name: '',
+   country_name: '', state_name: '',
     city: '',
     pincode: ''
   });
@@ -65,7 +66,7 @@ export default function Profile() {
         area_name: profileAreaValue(user),
         ward_no: user.ward_no || '',
         vidhan_sabha: user.vidhan_sabha || '',
-       state_name: user.state_name || '',
+       country_name: user.country_name || '', state_name: user.state_name || '',
         city: user.city || '',
         pincode: user.pincode || ''
       });
@@ -79,7 +80,7 @@ export default function Profile() {
     if (isPatient && !formData.area_name.trim()) { addToast(addressLabel('Area / Mohalla / Colony is required.', 'क्षेत्र / मोहल्ला / कॉलोनी आवश्यक है।'), 'error'); return; }
     if (isPatient && !formData.state_name.trim()) { addToast(addressLabel('State is required.', 'राज्य आवश्यक है।'), 'error'); return; }
     if (isPatient && !formData.city.trim()) { addToast(addressLabel('City is required.', 'शहर आवश्यक है।'), 'error'); return; }
-    if (isPatient && formData.pincode && !/^\d{6}$/.test(formData.pincode)) { addToast(addressLabel('Pincode must contain 6 digits.', 'पिनकोड 6 अंकों का होना चाहिए।'), 'error'); return; }
+    if (isPatient && formData.pincode && !postalCodeValid(formData.pincode, formData.country_name)) { addToast(isIndianAddress(formData.country_name) ? addressLabel('Pincode must contain 6 digits.', 'पिनकोड 6 अंकों का होना चाहिए।') : 'Enter a valid postal code (up to 20 letters, digits, spaces or hyphens).', 'error'); return; }
     setIsSubmitting(true);
     
     try {
@@ -91,7 +92,7 @@ export default function Profile() {
           age: formData.date_of_birth ? calculateAgeYearsFromDob(formData.date_of_birth) : parseInt(formData.age),
           date_of_birth: formData.date_of_birth || null,
           gender: formData.gender.toLowerCase(),
-          ...(isPatient ? { area_name: formData.area_name.trim(), ward_no: formData.ward_no.trim(), vidhan_sabha: formData.vidhan_sabha.trim(), state_name: formData.state_name.trim(), city: formData.city.trim(), pincode: formData.pincode || null } : { address: formData.address })
+          ...(isPatient ? { area_name: formData.area_name.trim(), ward_no: formData.ward_no.trim(), vidhan_sabha: formData.vidhan_sabha.trim(), country_name: formData.country_name.trim() || null, state_name: formData.state_name.trim(), city: formData.city.trim(), pincode: formData.pincode || null } : { address: formData.address })
         }
       });
       
@@ -428,32 +429,33 @@ export default function Profile() {
                   </div>
 
                   {isPatient ? <>
+                    <PatientAddressExtraFields values={formData} disabled={!isEditing || isSubmitting}
+                      onChange={(field, value) => setFormData(current => ({ ...current, [field]: value }))}
+                      labelClassName="block text-[10px] font-bold text-gray-500 uppercase tracking-widest"
+                      inputClassName={inputClass(isEditing)}>
+                    <div>
+                      <label htmlFor="profile-city" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('City', 'शहर')} <span className="text-red-500">*</span></label>
+                      <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                        <AddressSuggestionInput addressField={"city"} addressCountry={formData.country_name} addressState={formData.state_name} addressCity={formData.city} id="profile-city" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.city} maxLength={100}
+                          onChange={event => setFormData(current => ({ ...current, city: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Enter city', 'शहर भरें')} />
+                      </div>
+                    </div>
                     <div className="sm:col-span-2">
                       <label htmlFor="profile-area" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('Area / Mohalla / Colony', 'क्षेत्र / मोहल्ला / कॉलोनी')} <span className="text-red-500">*</span></label>
                       <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <AddressSuggestionInput addressField={"area_name"} addressState={formData.state_name} addressCity={formData.city} id="profile-area" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
+                        <AddressSuggestionInput addressField={"area_name"} addressCountry={formData.country_name} addressState={formData.state_name} addressCity={formData.city} id="profile-area" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.area_name} maxLength={150}
                           onChange={event => setFormData(current => ({ ...current, area_name: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Area, street, landmark or house number', 'क्षेत्र, गली, लैंडमार्क या मकान नंबर')} />
                       </div>
                       {isEditing && !user?.area_name && user?.address && <p className="mt-1.5 text-xs leading-relaxed text-gray-500">{addressLabel('Your saved address is retained here. Check the area and enter city / pincode separately.', 'पुराना पता यहाँ रखा है। क्षेत्र जाँचें और शहर / पिनकोड अलग भरें।')}</p>}
                     </div>
-                    <PatientAddressExtraFields values={formData} disabled={!isEditing || isSubmitting}
-                      onChange={(field, value) => setFormData(current => ({ ...current, [field]: value }))}
-                      labelClassName="block text-[10px] font-bold text-gray-500 uppercase tracking-widest"
-                      inputClassName={inputClass(isEditing)} />
                     <div>
-                      <label htmlFor="profile-city" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('City', 'शहर')} <span className="text-red-500">*</span></label>
+                      <label htmlFor="profile-pincode" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{!isIndianAddress(formData.country_name) ? addressLabel('Postal / ZIP code (Optional)','पोस्टल / ज़िप कोड (वैकल्पिक)') : addressLabel('Pincode (Optional)', 'पिनकोड (वैकल्पिक)')}</label>
                       <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <AddressSuggestionInput addressField={"city"} addressState={formData.state_name} addressCity={formData.city} id="profile-city" type="text" required={isEditing} disabled={!isEditing || isSubmitting} value={formData.city} maxLength={100}
-                          onChange={event => setFormData(current => ({ ...current, city: event.target.value }))} className={inputClass(isEditing)} placeholder={addressLabel('Enter city', 'शहर भरें')} />
+                        <input id="profile-pincode" type="text" inputMode={isIndianAddress(formData.country_name) ? 'numeric' : 'text'} pattern={isIndianAddress(formData.country_name) ? '[0-9]{6}' : undefined} maxLength={isIndianAddress(formData.country_name) ? 6 : 20} disabled={!isEditing || isSubmitting} value={formData.pincode}
+                          onChange={event => setFormData(current => ({ ...current, pincode: postalInput(event.target.value, formData.country_name) }))} className={inputClass(isEditing)} placeholder={!isIndianAddress(formData.country_name) ? 'Postal / ZIP code' : addressLabel('6 digit pincode', '6 अंकों का पिनकोड')} />
                       </div>
                     </div>
-                    <div>
-                      <label htmlFor="profile-pincode" className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5 block">{addressLabel('Pincode (Optional)', 'पिनकोड (वैकल्पिक)')}</label>
-                      <div className="relative"><MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input id="profile-pincode" type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} disabled={!isEditing || isSubmitting} value={formData.pincode}
-                          onChange={event => setFormData(current => ({ ...current, pincode: event.target.value.replace(/\D/g, '') }))} className={inputClass(isEditing)} placeholder={addressLabel('6 digit pincode', '6 अंकों का पिनकोड')} />
-                      </div>
-                    </div>
+                    </PatientAddressExtraFields>
                     {!isEditing && user?.address && <p className="sm:col-span-2 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-600"><span className="font-semibold">{addressLabel('Full Address: ', 'पूरा पता: ')}</span>{user.address}</p>}
                   </> : (
                   <div>

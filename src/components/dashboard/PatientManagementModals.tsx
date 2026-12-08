@@ -1,3 +1,4 @@
+import { isIndianAddress, postalInput, postalCodeValid } from '../../utils/postalCode';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -48,7 +49,7 @@ export type ManagedPatient = {
   area_name?: string | null;
   ward_no?: string | null;
   vidhan_sabha?: string | null;
-  state_name?: string | null;
+  state_name?: string | null; country_name?: string | null;
   pincode?: string | null;
   city?: string | null;
   total_appointments: number;
@@ -252,7 +253,7 @@ type EditFormState = {
   area_name: string;
   ward_no: string;
   vidhan_sabha: string;
-  state_name: string;
+  state_name: string; country_name: string;
   pincode: string;
   city: string;
 };
@@ -268,7 +269,7 @@ const EMPTY_EDIT_FORM: EditFormState = {
   area_name: '',
   ward_no: '',
   vidhan_sabha: '',
-  state_name: '',
+  country_name: '', state_name: '',
   pincode: '',
   city: '',
 };
@@ -315,7 +316,7 @@ export function usePatientManagementModals({
       area_name: patient.area_name || '',
       ward_no: patient.ward_no || '',
       vidhan_sabha: patient.vidhan_sabha || '',
-      state_name: patient.state_name || '',
+      country_name: patient.country_name || '', state_name: patient.state_name || '',
       pincode: patient.pincode || '',
       city: patient.city || '',
     });
@@ -336,7 +337,7 @@ export function usePatientManagementModals({
       area_name: '',
       ward_no: '',
       vidhan_sabha: '',
-      state_name: '',
+      country_name: '', state_name: '',
       pincode: '',
       city: '',
     });
@@ -423,8 +424,8 @@ export function usePatientManagementModals({
         if (!editForm.area_name.trim()) {
           throw new Error('Area / Mohalla / Colony is required');
         }
-        if (editForm.pincode.trim() && !/^\d{6}$/.test(editForm.pincode.trim())) {
-          throw new Error('Pincode must contain exactly 6 digits');
+        if (editForm.pincode.trim() && !postalCodeValid(editForm.pincode.trim(), editForm.country_name)) {
+          throw new Error(isIndianAddress(editForm.country_name) ? 'Pincode must contain exactly 6 digits' : 'Enter a valid postal code (up to 20 letters, digits, spaces or hyphens).');
         }
         if (!editForm.city.trim()) {
           throw new Error('City is required');
@@ -437,6 +438,7 @@ export function usePatientManagementModals({
         payload.area_name = editForm.area_name.trim();
         payload.ward_no = editForm.ward_no.trim() || null;
         payload.vidhan_sabha = editForm.vidhan_sabha.trim() || null;
+        payload.country_name = editForm.country_name.trim() || null;
         payload.state_name = editForm.state_name.trim();
         payload.pincode = editForm.pincode.trim() || null;
         payload.city = editForm.city.trim();
@@ -911,53 +913,22 @@ export default function PatientManagementModals({
               )}
 
               {!isEditingFamily && (
-                <label className="block sm:col-span-2">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                    Area / Mohalla / Colony <span className="text-red-500">*</span>
-                  </span>
-                  <AddressSuggestionInput
-                    addressField="area_name"
-                    addressState={editForm.state_name}
-                    addressCity={editForm.city}
-                    required
-                    maxLength={150}
-                    value={editForm.area_name}
-                    onChange={(event) =>
-                      setEditForm((current) => ({ ...current, area_name: event.target.value }))
-                    }
-                    className="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
-                  />
-                </label>
-              )}
-
-              {!isEditingFamily && (
-                <label className="block">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
-                    Pincode
-                  </span>
-                  <input
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    value={editForm.pincode}
-                    onChange={(event) =>
-                      setEditForm((current) => ({
-                        ...current,
-                        pincode: event.target.value.replace(/\D/g, '').slice(0, 6),
-                      }))
-                    }
-                    className="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
-                  />
-                </label>
-              )}
-
-              {!isEditingFamily && (
+                <PatientAddressExtraFields
+                  values={editForm}
+                  disabled={isSaving}
+                  onChange={(field, value) =>
+                    setEditForm((current) => ({ ...current, [field]: value }))
+                  }
+                  labelClassName="block text-[10px] font-black uppercase tracking-widest text-slate-500"
+                  inputClassName="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                >
                 <label className="block">
                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                     City <span className="text-red-500">*</span>
                   </span>
                   <AddressSuggestionInput
                     addressField="city"
-                    addressState={editForm.state_name}
+                    addressCountry={editForm.country_name} addressState={editForm.state_name}
                     addressCity={editForm.city}
                     required
                     maxLength={100}
@@ -968,18 +939,41 @@ export default function PatientManagementModals({
                     className="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
                   />
                 </label>
-              )}
-
-              {!isEditingFamily && (
-                <PatientAddressExtraFields
-                  values={editForm}
-                  disabled={isSaving}
-                  onChange={(field, value) =>
-                    setEditForm((current) => ({ ...current, [field]: value }))
-                  }
-                  labelClassName="block text-[10px] font-black uppercase tracking-widest text-slate-500"
-                  inputClassName="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
-                />
+                <label className="block sm:col-span-2">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                    Area / Mohalla / Colony <span className="text-red-500">*</span>
+                  </span>
+                  <AddressSuggestionInput
+                    addressField="area_name"
+                    addressCountry={editForm.country_name} addressState={editForm.state_name}
+                    addressCity={editForm.city}
+                    required
+                    maxLength={150}
+                    value={editForm.area_name}
+                    onChange={(event) =>
+                      setEditForm((current) => ({ ...current, area_name: event.target.value }))
+                    }
+                    className="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                    {isIndianAddress(editForm.country_name) ? 'Pincode' : 'Postal / ZIP code'} (Optional)
+                  </span>
+                  <input
+                    inputMode={isIndianAddress(editForm.country_name) ? 'numeric' : 'text'}
+                    pattern={isIndianAddress(editForm.country_name) ? '[0-9]{6}' : undefined}
+                    value={editForm.pincode}
+                    onChange={(event) =>
+                      setEditForm((current) => ({
+                        ...current,
+                        pincode: postalInput(event.target.value, editForm.country_name),
+                      }))
+                    }
+                    className="mt-2 h-12 w-full rounded-2xl border border-slate-200 px-4 font-bold outline-none focus:border-[#549E9E]"
+                  />
+                </label>
+                </PatientAddressExtraFields>
               )}
 
               {isEditingFamily && (

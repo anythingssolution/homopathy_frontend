@@ -9,6 +9,8 @@ interface PrescriptionPatientInfoProps {
   gender?: string | null;
   date: string;
   contactNumber?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
   address?: string | null;
   isHi?: boolean;
 }
@@ -21,6 +23,8 @@ export default function PrescriptionPatientInfo({
   gender,
   date,
   contactNumber,
+  country,
+  postalCode,
   address,
   isHi = false,
 }: PrescriptionPatientInfoProps) {
@@ -28,7 +32,9 @@ export default function PrescriptionPatientInfo({
   // standalone PIN segment for printing, preserving all other address text.
   const addressParts = (address || '').split(',').map(part => part.trim()).filter(Boolean);
   const pinParts = addressParts.filter(part => /^[1-9]\d{5}$/.test(part));
-  const displayAddress = [...addressParts.filter(part => !/^[1-9]\d{5}$/.test(part)), ...pinParts].join(', ');
+  const displayAddress = country && postalCode
+    ? [...addressParts.filter(part => part !== postalCode && part !== country), postalCode, country].join(', ')
+    : country ? address : [...addressParts.filter(part => !/^[1-9]\d{5}$/.test(part)), ...pinParts].join(', ');
   return (
     <div className="w-full mb-4 px-1 mt-1 font-bold text-gray-800 text-[10px]">
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[#cc3333]">

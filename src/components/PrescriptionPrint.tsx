@@ -176,7 +176,9 @@ export default function PrescriptionPrint({ consultation, appointment, lang = 'e
               </div>
 
               <PrescriptionPatientInfo
-                address={appointment.patient_address || appointment.patient?.address || consultation.patient?.address || [appointment.patient_area_name, appointment.patient_city, appointment.patient_state_name, appointment.patient_pincode].filter(Boolean).join(', ')}
+                postalCode={appointment.patient_pincode || appointment.patient?.pincode || consultation.patient?.pincode}
+                country={appointment.patient_country_name || appointment.patient?.country_name || consultation.patient?.country_name}
+                address={appointment.patient_address || appointment.patient?.address || consultation.patient?.address || [appointment.patient_area_name, appointment.patient_city, appointment.patient_state_name, appointment.patient_pincode, appointment.patient_country_name].filter(Boolean).join(', ')}
                 patientId={appointment.patient_uuid || appointment.patient?.patient_uuid}
                 name={appointment.patient_full_name || appointment.patient?.full_name}
                 age={appointment.patient_age || appointment.patient?.age}

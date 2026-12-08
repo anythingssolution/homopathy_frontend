@@ -1,3 +1,5 @@
+import { isIndianAddress, postalInput, postalCodeValid } from '../utils/postalCode';
+import CountryInput from './CountryInput';
 import AddressSuggestionInput from './AddressSuggestionInput';
 import { formatPatientRegistration } from '../utils/patientRegistration';
 import { bookingBranchStatus, type BookingDateAvailability } from '../utils/bookingWeekdays';
@@ -267,7 +269,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
     area_name?: string | null;
     ward_no?: string | null;
     vidhan_sabha?: string | null;
-    state_name?: string | null;
+    state_name?: string | null; country_name?: string | null;
     city?: string | null;
     pincode?: string | null;
     description?: string;
@@ -401,6 +403,7 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
   const [regAddress, setRegAddress] = useState('');
   const [regWardNo, setRegWardNo] = useState('');
   const [regVidhanSabha, setRegVidhanSabha] = useState('');
+  const [regCountry, setRegCountry] = useState('India');
   const [regState, setRegState] = useState('');
   const [regPincode, setRegPincode] = useState('');
   const [regCity, setRegCity] = useState('');
@@ -1086,8 +1089,8 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
 
     if (!regState.trim()) newErrors.state = 'State is required';
 
-    if (regPincode.trim() && !/^\d{6}$/.test(regPincode.trim())) {
-      newErrors.pincode = 'Pincode must be 6 digits';
+    if (regPincode.trim() && !postalCodeValid(regPincode.trim(), regCountry)) {
+      newErrors.pincode = isIndianAddress(regCountry) ? 'Pincode must be 6 digits' : 'Enter a valid postal code (up to 20 letters, digits, spaces or hyphens).';
     }
 
     if (!regCity.trim()) newErrors.city = 'City is required';
@@ -1195,7 +1198,8 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
             address: regAddress || undefined,
             ward_no: regWardNo || undefined,
             vidhan_sabha: regVidhanSabha || undefined,
-           state_name: regState.trim() || undefined,
+           country_name: regCountry.trim() || null,
+            state_name: regState.trim() || undefined,
             pincode: regPincode || undefined,
             city: regCity || undefined,
             registration_token: registrationToken,
@@ -3246,50 +3250,16 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
 
                       {/* Address */}
                       <div className="grid md:grid-cols-2 gap-8">
-                        <div className="space-y-2">
-                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
-                            Area / Mohalla / Colony <span className="text-red-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <MapPin size={18} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${errors.address ? 'text-red-400' : 'text-gray-300'}`} />
-                            <AddressSuggestionInput addressField={"area_name"} addressState={regState} addressCity={regCity}
-                              type="text"
-                              placeholder="Area / Mohalla / Colony"
-                              value={regAddress}
-                              onChange={(e) => {
-                                setRegAddress(e.target.value);
-                                if (errors.address) setErrors(prev => { const n = { ...prev }; delete n.address; return n; });
-                              }}
-                              className={`w-full bg-gray-50 border-none rounded-full py-4 pl-12 pr-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.address ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
-                            />
-                            {errors.address && <p className="text-[10px] text-red-500 font-bold mt-2 ml-4 uppercase tracking-widest">{errors.address}</p>}
-                          </div>
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">Ward No</label>
-                          <input
-                            type="text"
-                            placeholder="Ward No"
-                            value={regWardNo}
-                            onChange={(e) => setRegWardNo(e.target.value)}
-                            className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">Vidhan Sabha</label>
-                          <AddressSuggestionInput addressField={"vidhan_sabha"} addressState={regState} addressCity={regCity}
-                            type="text"
-                            placeholder="Vidhan Sabha"
-                            value={regVidhanSabha}
-                            onChange={(e) => setRegVidhanSabha(e.target.value)}
-                            className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20"
-                          />
-                        </div>
+                        <CountryInput
+                          wrapperClassName="block space-y-2"
+                          labelClassName="block text-xs font-black text-primary-teal uppercase tracking-widest pl-4"
+                          className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20"
+                          clearState={() => setRegState('')} value={regCountry} disabled={isSubmitting} onChange={val => setRegCountry(val)} />
                         <div className="space-y-2">
                           <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
                             {t('patient_registration.state_name', 'State')} <span className="text-red-500">*</span>
                           </label>
-                          <StateThemeDropdown
+                          <StateThemeDropdown country={regCountry}
                             value={regState}
                             onChange={(val) => {
                               setRegState(val);
@@ -3303,26 +3273,9 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                         </div>
                         <div className="space-y-2">
                           <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
-                            {t('patient_registration.pincode')} (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder="6 digit pincode"
-                            value={regPincode}
-                            onChange={(e) => {
-                              setRegPincode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                              if (errors.pincode) setErrors(prev => { const n = { ...prev }; delete n.pincode; return n; });
-                            }}
-                            className={`w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.pincode ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
-                          />
-                          {errors.pincode && <p className="text-[10px] text-red-500 font-bold mt-2 ml-2 uppercase tracking-widest">{errors.pincode}</p>}
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
                             City <span className="text-red-500">*</span>
                           </label>
-                          <AddressSuggestionInput addressField={"city"} addressState={regState} addressCity={regCity}
+                          <AddressSuggestionInput required addressField={"city"} addressCountry={regCountry} addressState={regState} addressCity={regCity}
                             type="text"
                             placeholder="City"
                             value={regCity}
@@ -3333,6 +3286,62 @@ export default function Booking({ onBookingComplete }: { onBookingComplete?: () 
                             className={`w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.city ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
                           />
                           {errors.city && <p className="text-[10px] text-red-500 font-bold mt-2 ml-2 uppercase tracking-widest">{errors.city}</p>}
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
+                            Area / Mohalla / Colony <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <MapPin size={18} className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${errors.address ? 'text-red-400' : 'text-gray-300'}`} />
+                            <AddressSuggestionInput required addressField={"area_name"} addressCountry={regCountry} addressState={regState} addressCity={regCity}
+                              type="text"
+                              placeholder="Area / Mohalla / Colony"
+                              value={regAddress}
+                              onChange={(e) => {
+                                setRegAddress(e.target.value);
+                                if (errors.address) setErrors(prev => { const n = { ...prev }; delete n.address; return n; });
+                              }}
+                              className={`w-full bg-gray-50 border-none rounded-full py-4 pl-12 pr-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.address ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
+                            />
+                            {errors.address && <p className="text-[10px] text-red-500 font-bold mt-2 ml-4 uppercase tracking-widest">{errors.address}</p>}
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">
+                            {isIndianAddress(regCountry) ? t('patient_registration.pincode') : t('patient_registration.postal_code')} ({t('common.optional', 'Optional')})
+                          </label>
+                          <input
+                            type="text"
+                            inputMode={isIndianAddress(regCountry) ? 'numeric' : 'text'}
+                            placeholder={isIndianAddress(regCountry) ? '6 digit pincode' : 'Postal / ZIP code'}
+                            value={regPincode}
+                            onChange={(e) => {
+                              setRegPincode(postalInput(e.target.value, regCountry));
+                              if (errors.pincode) setErrors(prev => { const n = { ...prev }; delete n.pincode; return n; });
+                            }}
+                            className={`w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium ${errors.pincode ? 'ring-2 ring-red-100 bg-red-50/30' : 'focus:ring-primary-teal/20'}`}
+                          />
+                          {errors.pincode && <p className="text-[10px] text-red-500 font-bold mt-2 ml-2 uppercase tracking-widest">{errors.pincode}</p>}
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">Ward No ({t('common.optional', 'Optional')})</label>
+                          <input
+                            type="text"
+                            placeholder="Ward No"
+                            value={regWardNo}
+                            onChange={(e) => setRegWardNo(e.target.value)}
+                            className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <label className="text-xs font-black text-primary-teal uppercase tracking-widest pl-4">Vidhan Sabha ({t('common.optional', 'Optional')})</label>
+                          <AddressSuggestionInput addressField={"vidhan_sabha"} addressCountry={regCountry} addressState={regState} addressCity={regCity}
+                            type="text"
+                            placeholder="Vidhan Sabha"
+                            value={regVidhanSabha}
+                            onChange={(e) => setRegVidhanSabha(e.target.value)}
+                            className="w-full bg-gray-50 border-none rounded-full py-4 px-6 focus:ring-2 transition-all outline-none text-[#6A6A50] font-medium focus:ring-primary-teal/20"
+                          />
                         </div>
                       </div>
 

@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { AddressSuggestionCache, normalizeAddressSearch, uniqueAddressSuggestions } from '../utils/addressSuggestionCache';
 
 type Props = React.InputHTMLAttributes<HTMLInputElement> & {
-  addressField?: 'city' | 'area_name' | 'vidhan_sabha';
-  addressState?: string; addressCity?: string;
+  addressField?: 'country_name' | 'state_name' | 'city' | 'area_name' | 'vidhan_sabha';
+  addressCountry?: string; addressState?: string; addressCity?: string;
 };
 // Keeps the caller's input, classes, validation and change handler intact.
-export default function AddressSuggestionInput({addressField,addressState='',addressCity='',onChange,onFocus,onBlur,onKeyDown,...props}:Props) {
+export default function AddressSuggestionInput({addressField,addressCountry='',addressState='',addressCity='',onChange,onFocus,onBlur,onKeyDown,...props}:Props) {
   const input=useRef<HTMLInputElement>(null);
   const cache=useRef(new AddressSuggestionCache());
   const id=useId();
@@ -15,15 +15,16 @@ export default function AddressSuggestionInput({addressField,addressState='',add
   const [box,setBox]=useState({left:0,top:0,width:0,maxHeight:220,transform:'',zIndex:1000});
   const value=String(props.value??'');
   const search=normalizeAddressSearch(value);
+  const country=normalizeAddressSearch(addressCountry);
   const state=normalizeAddressSearch(addressState);
   const city=addressField==='area_name'?normalizeAddressSearch(addressCity):'';
-  const scope=JSON.stringify([addressField,state,city]);
+  const scope=JSON.stringify([addressField,country,state,city]);
   const context=JSON.stringify([scope,search]);
   const [resultContext,setResultContext]=useState('');
   const visible=focused&&resultContext===context&&items.length>0&&!props.disabled&&!props.readOnly;
   useEffect(()=>{
     setActive(-1);
-    if(!focused||!addressField||!search||props.disabled||props.readOnly){setItems([]);return;}
+    if(!focused||!addressField||(!search&&addressField!=='state_name'&&addressField!=='country_name')||props.disabled||props.readOnly){setItems([]);return;}
     const show=(options:string[])=>{
       setItems(options.some(s=>normalizeAddressSearch(s)===search)?[]:options);
       setResultContext(context);
@@ -34,7 +35,7 @@ export default function AddressSuggestionInput({addressField,addressState='',add
     const controller=new AbortController();
     const timer=window.setTimeout(async()=>{
       try{
-        const params=new URLSearchParams({field:addressField,state,city,q:search});
+        const params=new URLSearchParams({field:addressField,country,state,city,q:search});
         const response=await fetch(`/api/v1/address-suggestions?${params}`,{signal:controller.signal});
         const result=await response.json();
         if(!controller.signal.aborted&&response.ok&&result.success){

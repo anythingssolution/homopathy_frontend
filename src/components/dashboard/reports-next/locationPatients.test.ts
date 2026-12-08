@@ -32,3 +32,13 @@ test('state aliases combine known spellings without losing subjects or changing 
   assert.equal(groups.reduce((sum,g)=>sum+g.patients.length,0),patients.length);
   assert.equal(JSON.stringify(patients),before);
 });
+
+test('country drill-down keeps identically named states and unknown countries separate', () => {
+  const patients = ['India', 'Pakistan', undefined].map((country_name, i) =>
+    row(i + 1, {country_name, state_name:'Punjab', city:'Central'}));
+  for (const field of ['country_name','state_name','city'] as const) {
+    const groups = groupLocationPatients(patients, field);
+    assert.equal(groups.length, 3);
+    assert.deepEqual(groups.flatMap(g => g.patients).map(p => p.patient_id).sort(), [1,2,3]);
+  }
+});

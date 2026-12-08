@@ -51,11 +51,11 @@ export default function LocationPatients() {
   const groups=useMemo(()=>groupLocationPatients(patients,field),[patients,field]);
   const group=groups.find(item=>item.key===selected);
   const q=search.trim().toLocaleLowerCase();
-  const list=group ? group.patients.filter(row=>[row.patient_full_name,row.patient_uuid,row.patient_mobile_no,row.city,row.area_name].join(' ').toLocaleLowerCase().includes(q)) : [];
-  const shownGroups=groups.filter(row=>`${row.name || label('missing')} ${row.city}`.toLocaleLowerCase().includes(q));
+  const list=group ? group.patients.filter(row=>[row.patient_full_name,row.patient_uuid,row.patient_mobile_no,...LOCATION_FIELDS.map(key=>row[key])].join(' ').toLocaleLowerCase().includes(q)) : [];
+  const shownGroups=groups.filter(row=>`${row.name || label('missing')} ${row.city} ${row.country}`.toLocaleLowerCase().includes(q));
   const total=group?list.length:shownGroups.length;
   const page=Math.min(Math.max(1,Number(params.get('page'))||1),Math.max(1,Math.ceil(total/PAGE_SIZE)));
-  const groupName=(row:typeof groups[number])=>`${row.name || label('missing')}${row.city ? ` · ${row.city}` : ''}`;
+  const groupName=(row:typeof groups[number])=>[row.name || label('missing'),row.city,row.country].filter(Boolean).join(' · ');
   const headers=group ? [label('reg_no'),label('patient'),label('contact'),...LOCATION_FIELDS.map(label),...(mode==='all'?[]:[label('consultations'),label('last')]),label('inherited')] : [label(field),label('unique')];
   const exportRows=group ? list.map(row=>[row.patient_uuid,row.patient_full_name,row.patient_mobile_no,...LOCATION_FIELDS.map(key=>cleanLocation(row[key])||label('missing')),...(mode==='all'?[]:[row.consultations,row.last_consultation||'—']),row.address_inherited?label('yes'):label('no')]) : shownGroups.map(row=>[groupName(row),row.patients.length]);
   const exportCsv=()=>{

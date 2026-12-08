@@ -10,7 +10,7 @@ export default function LocationCharts({groups,total,fieldLabel,onSelect}:{group
   const label=(key:string)=>t(`reports_next.location.${key}`);
   const known=groups.filter(group=>group.name);
   const missing=groups.find(group=>!group.name);
-  const top=known.slice(0,8).map(group=>({key:group.key,name:`${group.name}${group.city?` · ${group.city}`:''}`,patients:group.patients.length}));
+  const top=known.slice(0,8).map(group=>({key:group.key,name:`${group.name}${group.city?` · ${group.city}`:''}${group.country?` · ${group.country}`:''}`,patients:group.patients.length}));
   return <div className="min-w-0">
     <section className="min-w-0 rounded-2xl border border-gray-100 bg-white p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><h2 className="text-base font-black text-slate-800">{label('top_locations')}</h2><p className="mt-1 text-xs leading-relaxed text-slate-500">{fieldLabel} · {total} {label('unique')}</p></div><span className="rounded-lg bg-teal-50 p-2 text-[#549E9E]"><MapPin size={18}/></span></div>
