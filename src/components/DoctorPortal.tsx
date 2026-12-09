@@ -24,6 +24,7 @@ import DoctorConsultationAutofillToggle from './dashboard/DoctorConsultationAuto
 import { getLocalDateString } from '../utils/date';
 import {
   buildDoctorAppointmentsQueryParams,
+  buildDoctorDashboardQueryParams,
   canConsultFromSessionList,
   getDoctorAppointmentRowStyle,
   orderDoctorAppointmentsForDisplay,
@@ -835,11 +836,11 @@ export default function DoctorPortal() {
   const fetchDashboardStats = useCallback(async () => {
     const requestId = ++dashboardRequestIdRef.current;
     try {
-      const params = new URLSearchParams();
-      if (filterDate && filterDate !== 'all') params.append('date', filterDate);
-      if (selectedBranchId) params.append('branch_id', String(selectedBranchId));
-      if (selectedTimingSlotId) params.append('slot_id', String(selectedTimingSlotId));
-      params.append('summary_only', 'true');
+      const params = buildDoctorDashboardQueryParams({
+        selectedBranchId,
+        filterDate,
+        listSession,
+      });
 
       const response = await dedupedFetch(`/api/v1/doctors/dashboard${params.toString() ? '?' + params.toString() : ''}`, {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -852,11 +853,12 @@ export default function DoctorPortal() {
     } catch (e) {
       console.error("Failed to fetch dashboard stats", e);
     }
-  }, [filterDate, selectedBranchId, selectedTimingSlotId, token]);
+  }, [filterDate, listSession, selectedBranchId, token]);
 
   useEffect(() => {
+    if (!slotTimingsReady) return;
     fetchDashboardStats();
-  }, [fetchDashboardStats]);
+  }, [fetchDashboardStats, slotTimingsReady]);
 
   useEffect(() => {
     if (!slotTimingsReady) return;
@@ -1194,7 +1196,11 @@ export default function DoctorPortal() {
 
               if (isToday && todayBg) {
                 const label = key.replace('today_', '').replace(/_/g, ' ');
-                const slotLabel = dashboardStats?.slot_name ? getLocalizedSlotName(dashboardStats.slot_name) : t('doctor_portal.today');
+                const slotLabel = dashboardStats?.slot_name
+                  ? getLocalizedSlotName(dashboardStats.slot_name)
+                  : (listSession === 'all'
+                    ? t('doctor_portal.list_all_sessions', 'All Sessions')
+                    : t('doctor_portal.today'));
 
                 return (
                   <motion.div
@@ -1557,13 +1563,6 @@ export default function DoctorPortal() {
             />
           </div>
         </div>
-
-        {listSession !== 'all' && (
-          <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#438787]" role="status">
-            <Clock size={14} className="shrink-0" />
-            {t('doctor_portal.list_session_notice', 'List view only. Calling and consultation follow the current consultation session. Summary cards show the current session.')}
-          </p>
-        )}
 
         {filterDate === getLocalDateString() && selectedBranchId && dateSlotTimings.length > 0 && (
           <React.Suspense fallback={<div className="p-4 text-sm text-gray-500">Loading session controls…</div>}><DoctorSessionSlotControl token={token} branchId={selectedBranchId} slots={dateSlotTimings}

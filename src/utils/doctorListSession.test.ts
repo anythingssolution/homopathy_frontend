@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDoctorAppointmentsQueryParams,
+  buildDoctorDashboardQueryParams,
   canConsultFromSessionList,
   getDoctorAppointmentRowStyle,
   orderDoctorAppointmentsForDisplay,
@@ -143,4 +144,26 @@ test('resolveDefaultDoctorListSession selects active, live, or most recently end
     resolveDefaultDoctorListSession({ slots, activeSlotId: null, filterDate: '2026-12-08', todayDate: today, nowMinutes: 20 * 60 }),
     '1',
   );
+});
+
+test('buildDoctorDashboardQueryParams aligns summary cards with selected listSession', () => {
+  const slotParams = buildDoctorDashboardQueryParams({
+    selectedBranchId: 2,
+    filterDate: '2026-12-09',
+    listSession: '2',
+  });
+  assert.equal(slotParams.get('date'), '2026-12-09');
+  assert.equal(slotParams.get('branch_id'), '2');
+  assert.equal(slotParams.get('session_scope'), 'slot');
+  assert.equal(slotParams.get('slot_id'), '2');
+  assert.equal(slotParams.get('summary_only'), 'true');
+
+  const allParams = buildDoctorDashboardQueryParams({
+    selectedBranchId: 2,
+    filterDate: '2026-12-09',
+    listSession: 'all',
+  });
+  assert.equal(allParams.get('session_scope'), 'all');
+  assert.equal(allParams.get('slot_id'), null);
+  assert.equal(allParams.get('summary_only'), 'true');
 });

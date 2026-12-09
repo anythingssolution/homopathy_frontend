@@ -124,6 +124,28 @@ export function buildDoctorAppointmentsQueryParams({
   return params;
 }
 
+export function buildDoctorDashboardQueryParams({
+  selectedBranchId,
+  filterDate,
+  listSession,
+}: {
+  selectedBranchId: number | null;
+  filterDate: string;
+  listSession: string;
+}): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filterDate && filterDate !== 'all') params.append('date', filterDate);
+  if (selectedBranchId) params.append('branch_id', String(selectedBranchId));
+  if (listSession === 'all') {
+    params.append('session_scope', 'all');
+  } else if (/^\d+$/.test(String(listSession || '').trim())) {
+    params.append('session_scope', 'slot');
+    params.append('slot_id', String(listSession).trim());
+  }
+  params.append('summary_only', 'true');
+  return params;
+}
+
 export function orderDoctorAppointmentsForDisplay<T extends { status?: string }>(
   appointments: T[],
   filterStatus: string,
