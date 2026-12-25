@@ -27,6 +27,7 @@ test('current unsaved prices, quantities, tests, courier and discounts match the
   assert.equal(JSON.stringify(input), original);
   const text = buildDispenseEstimateText(result);
   assert.match(text, /ESTIMATE — Not a final bill/); assert.match(text, /Approx\. total: ₹735\.00/);
+  assert.match(text, /Approx\. total: ₹735\.00\*\n\nFor payment via Google Pay, PhonePe or Paytm, use number 8462030001 or UPI ID 8462030001@axl\.\n\nThis is an estimate only\./);
   assert.doesNotMatch(text, /Removed|Saved medical medicine|receipt|paid|pending dues|PDF:/);
   assert.match(text, /Qty: As prescribed/); assert.match(text, /Qty: 2 · Amount: ₹200\.00/);
   const link = new URL(buildManualWhatsAppLink(result.phone, text));
@@ -66,6 +67,7 @@ test('Hindi estimate and family contact stay attached to the selected patient', 
   const result = buildDispenseEstimate(input); const text = buildDispenseEstimateText(result, 'hi');
   assert.equal(result.familyContact, true); assert.match(text, /नमस्ते Sample Patient/);
   assert.match(text, /अनुमानित कुल: ₹735\.00/); assert.match(text, /अंतिम बिल नहीं/);
+  assert.match(text, /Google Pay, PhonePe या Paytm से भुगतान के लिए नंबर 8462030001 या UPI ID 8462030001@axl/);
 });
 test('all numeric medicines share one message entry with their combined amount; other medicines remain separate', () => {
   const input = draft();

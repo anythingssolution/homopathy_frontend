@@ -144,8 +144,14 @@ const selectedBranchKey = () => {
 const reportCacheKey = (token: string, module: string, from: string, to: string) =>
   `${module}:${from}:${to}:${selectedBranchKey()}:${token.slice(-12)}`;
 
-export function invalidateReportCache() {
-  reportCache.clear();
+export function invalidateReportCache(module?: string) {
+  if (!module) {
+    reportCache.clear();
+    return;
+  }
+  for (const key of reportCache.keys()) {
+    if (key.startsWith(`${module}:`)) reportCache.delete(key);
+  }
 }
 
 export async function fetchReportModule(

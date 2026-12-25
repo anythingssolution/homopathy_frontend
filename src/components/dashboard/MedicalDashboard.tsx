@@ -1177,7 +1177,7 @@ export default function MedicalDashboard() {
                 <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.token', 'Token')}</th>
                 <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.reg_no', 'Reg no')}</th>
                 <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.patient', 'Patient')}</th>
-                <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.date_slot', 'Date & Slot')}</th>
+                <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.date_slot', 'Appointment date & slot')}</th>
                 <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest">{t('medical_dashboard.table.branch', 'Branch')}</th>
                 <th className="px-2.5 py-3 text-[10px] font-black text-gray-400 uppercase tracking-widest text-center">{t('medical_dashboard.table.action', 'Action')}</th>
               </tr>

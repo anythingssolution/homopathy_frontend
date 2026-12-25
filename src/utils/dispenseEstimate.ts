@@ -101,6 +101,11 @@ export function buildDispenseEstimateText(estimate: DispenseEstimate, language: 
   const pending = estimate.lines.some(line => line.amount === null);
   lines.push('', `*${hi ? 'अनुमानित कुल' : 'Approx. total'}${pending ? (hi ? ' (भरे हुए मूल्यों का)' : ' (priced items)') : ''}: ${currency(estimate.net)}*`);
   if (pending) lines.push(hi ? 'जिन दवाओं का मूल्य बाकी है, उनकी राशि इसमें शामिल नहीं है।' : 'Items marked Price pending are not included in this total.');
+  const paymentNumber = '8462030001';
+  const upiId = '8462030001@axl';
+  lines.push('', hi
+    ? `Google Pay, PhonePe या Paytm से भुगतान के लिए नंबर ${paymentNumber} या UPI ID ${upiId} का उपयोग करें।`
+    : `For payment via Google Pay, PhonePe or Paytm, use number ${paymentNumber} or UPI ID ${upiId}.`);
   lines.push('', hi ? 'यह केवल अनुमान है। डिस्पेंस पूरा होने पर अंतिम बिल की पुष्टि होगी।' : 'This is an estimate only. The final bill will be confirmed when dispensing is completed.');
   return lines.join('\n');
 }

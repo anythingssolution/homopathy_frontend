@@ -8,7 +8,8 @@ import { DateBar } from '../DateBar';
 import { useReviewDate } from '../ReviewDateContext';
 import { num } from '../lib';
 
-const COLORS = ['#549E9E', '#10B981', '#F59E0B', '#3B82F6'];
+type ChartPoint = { name: string; value: number; fill: string };
+const chartColors = { teal: '#549E9E', navy: '#1A2B4C', gold: '#E6C682' };
 
 export default function PatientsPage() {
   const { t } = useTranslation();
@@ -39,18 +40,22 @@ export default function PatientsPage() {
   }, [load]);
 
   const summary = data?.summary?.[0] || {};
-  const age = [
-    { name: t('reports_next.patients.minors'), value: num(summary.minor_patients) },
-    { name: t('reports_next.patients.adults'), value: num(summary.adult_patients) },
-    { name: t('reports_next.patients.seniors'), value: num(summary.senior_patients) },
+  const age: ChartPoint[] = [
+    { name: t('reports_next.patients.minors'), value: num(summary.minor_patients), fill: chartColors.teal },
+    { name: t('reports_next.patients.adults'), value: num(summary.adult_patients), fill: chartColors.navy },
+    { name: t('reports_next.patients.seniors'), value: num(summary.senior_patients), fill: chartColors.gold },
   ].filter((d) => d.value > 0);
 
-  const visit = (data?.new_vs_repeat_patient || [])
-    .map((row: any) => ({
-      name: row.patient_visit_type === 'NEW' ? t('reports_next.patients.new') : t('reports_next.patients.repeat'),
-      value: num(row.total_appointments),
-    }))
-    .filter((d: any) => d.value > 0);
+  const visit: ChartPoint[] = (data?.new_vs_repeat_patient || [])
+    .map((row: any) => {
+      const isNew = row.patient_visit_type === 'NEW';
+      return {
+        name: t(isNew ? 'reports_next.patients.new' : 'reports_next.patients.repeat'),
+        value: num(row.total_appointments),
+        fill: isNew ? chartColors.teal : chartColors.gold,
+      };
+    })
+    .filter((d: ChartPoint) => d.value > 0);
 
   return (
     <div className="space-y-5">
@@ -102,7 +107,7 @@ const Mini = ({ label, value }: { label: string; value: string | number }) => (
   </div>
 );
 
-const ChartCard = ({ title, data, empty }: { title: string; data: { name: string; value: number }[]; empty: string }) => (
+const ChartCard = ({ title, data, empty }: { title: string; data: ChartPoint[]; empty: string }) => (
   <div className="bg-white border border-gray-100 rounded-2xl p-5 min-h-[300px]">
     <h4 className="text-xs font-black uppercase tracking-widest text-slate-600 mb-2">{title}</h4>
     {data.length === 0 ? (
@@ -111,12 +116,12 @@ const ChartCard = ({ title, data, empty }: { title: string; data: { name: string
       <ResponsiveContainer width="100%" height={240}>
         <PieChart>
           <Pie data={data} dataKey="value" innerRadius={50} outerRadius={80} paddingAngle={4}>
-            {data.map((entry, index) => (
-              <Cell key={entry.name} fill={COLORS[index % COLORS.length]} />
+            {data.map((entry) => (
+              <Cell key={entry.name} fill={entry.fill} />
             ))}
           </Pie>
           <Tooltip />
-          <Legend />
+          <Legend formatter={name => <span className="text-slate-700">{name}</span>} />
         </PieChart>
       </ResponsiveContainer>
     )}
