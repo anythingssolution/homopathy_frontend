@@ -58,6 +58,7 @@ export type ConsultDraft = {
   version: typeof DRAFT_VERSION;
   appointmentId: number;
   updatedAt: number;
+  sync?: ConsultDraftSyncMetadata;
   chiefComplaints: string;
   diagnosis: string;
   treatmentNotes: string;
@@ -93,6 +94,7 @@ export type ConsultDraft = {
   gynecologicalHistory: string;
   personalSocialHistory: string;
   lifestyleHistory?: LifestyleHistory;
+  extendedHistoryRecorded?: boolean;
   generalExamination: string;
   systematicExamination: string;
   differentialDiagnosis: string;
@@ -105,8 +107,22 @@ export type ConsultDraft = {
 
 export type ConsultDraftPayload = Omit<
   ConsultDraft,
-  "version" | "appointmentId" | "updatedAt"
+  "version" | "appointmentId" | "updatedAt" | "sync"
 >;
+
+export type ConsultDraftSyncMetadata = {
+  identity: string;
+  context?: string;
+  pending: boolean;
+  hasSnapshot?: boolean;
+  writerId?: string;
+  sequence?: number;
+};
+
+export function getConsultDraftPayload(draft: ConsultDraft): ConsultDraftPayload {
+  const { version, appointmentId, updatedAt, sync, ...payload } = draft;
+  return payload;
+}
 
 export function getConsultDraftStorageKey(
   doctorId: string | number,
@@ -161,6 +177,7 @@ export function saveConsultDraft(
   doctorId: string | number | null | undefined,
   appointmentId: number | null | undefined,
   payload: ConsultDraftPayload,
+  sync?: ConsultDraftSyncMetadata,
 ): void {
   if (!doctorId || !appointmentId || appointmentId <= 0) return;
 
@@ -170,6 +187,7 @@ export function saveConsultDraft(
       appointmentId,
       updatedAt: Date.now(),
       ...payload,
+      ...(sync ? { sync } : {}),
     };
     localStorage.setItem(
       getConsultDraftStorageKey(doctorId, appointmentId),
@@ -178,6 +196,21 @@ export function saveConsultDraft(
   } catch (error) {
     console.warn("Failed to save consultation draft:", error);
   }
+}
+
+// An acknowledgement must never mark edits made while the request was in flight as synced.
+export function acknowledgeConsultDraft(doctorId: string | number, appointmentId: number,
+  snapshot: string, context: string, writerId: string, sequence: number): void {
+  try {
+    const draft = loadConsultDraft(doctorId, appointmentId);
+    if (!draft?.sync || draft.sync.context !== context || draft.sync.writerId !== writerId ||
+        draft.sync.sequence !== sequence || JSON.stringify(getConsultDraftPayload(draft)) !== snapshot) return;
+    draft.sync.pending = false;
+    draft.sync.hasSnapshot = true;
+    delete draft.sync.writerId;
+    delete draft.sync.sequence;
+    localStorage.setItem(getConsultDraftStorageKey(doctorId, appointmentId), JSON.stringify(draft));
+  } catch { /* Local storage may be unavailable. */ }
 }
 
 export function clearConsultDraft(

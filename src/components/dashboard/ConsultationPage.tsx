@@ -65,9 +65,12 @@ import {
   clearConsultDraft,
   loadConsultDraft,
   saveConsultDraft,
+  type ConsultDraft,
   type ConsultDraftPayload,
+  type ConsultDraftSyncMetadata,
 } from "../../utils/consultDraftStorage";
-import { buildLastVisitConsultDraft, hasMeaningfulConsultDraft } from "../../utils/consultationAutofill";
+import { ConsultDraftSyncSession, consultDraftIdentity, isDraftForIdentity, resolveConsultDraftOpening, type ConsultDraftRead } from "../../utils/consultDraftSync";
+import { buildExtendedHistoryPrefill, buildLastVisitConsultDraft, hasMeaningfulConsultDraft, type ReusableConsultHistory } from "../../utils/consultationAutofill";
 import { useLenisNestedScroll } from "../../hooks/useLenisNestedScroll";
 import {
   getDurationDaysFromKey,
@@ -705,8 +708,14 @@ export default function ConsultationPage() {
   const { appointmentId } = useParams();
   const { token, user } = useAuth();
   const { addToast } = useNotifications();
+  const draftOpenRef = useRef({ route: '', generation: 0 });
+  const draftRoute = `${user?.id}:${appointmentId || ''}`;
+  if (draftOpenRef.current.route !== draftRoute) {
+    draftOpenRef.current = { route: draftRoute, generation: draftOpenRef.current.generation + 1 };
+  }
+  const draftOpenKey = `${draftRoute}:${draftOpenRef.current.generation}`;
   const bindLenisNestedScroll = useLenisNestedScroll();
-  const consultDraftAppliedForRef = useRef<number | null>(null);
+  const consultDraftAppliedForRef = useRef<string | null>(null);
   const consultDraftHydratedRef = useRef(false);
   const [consultDraftReadyToken, setConsultDraftReadyToken] = useState(0);
   const [draftFieldsAppointmentId, setDraftFieldsAppointmentId] = useState<number | null>(null);
@@ -714,7 +723,7 @@ export default function ConsultationPage() {
   const [isAutofillLoading, setIsAutofillLoading] = useState(false);
   const [lastVisitAutofill, setLastVisitAutofill] = useState<ConsultDraftPayload['lastVisitAutofill']>(null);
   const [loadedAppointmentId, setLoadedAppointmentId] = useState<number | null>(null);
-  const initialAutofillDraftRef = useRef<{ appointmentId: number; draft: ConsultDraftPayload | null } | null>(null);
+  const initialAutofillDraftRef = useRef<{ appointmentId: number; draft: ConsultDraft | null } | null>(null);
   const autofillDoneRef = useRef<string | null>(null);
   const autofillEditRef = useRef({ appointmentId: '', revision: 0 });
   const restoredAutofillFormulaRef = useRef<string | null>(null);
@@ -726,7 +735,20 @@ export default function ConsultationPage() {
     doctorId: string | number;
     appointmentId: number;
     payload: ConsultDraftPayload;
+    sync?: ConsultDraftSyncMetadata;
   } | null>(null);
+  const [draftRemoteRead, setDraftRemoteRead] = useState<{ key: string; read: ConsultDraftRead; extendedHistory: Record<string, unknown> | null } | null>(null);
+  const [draftRemoteReadyKey, setDraftRemoteReadyKey] = useState<string | null>(null);
+  const draftSyncSessionRef = useRef<{ key: string; session: ConsultDraftSyncSession } | null>(null);
+  const draftSyncForcePendingRef = useRef(false);
+  const draftSyncFirstObservationRef = useRef(false);
+  const draftLocalMetaRef = useRef<ConsultDraftSyncMetadata | undefined>(undefined);
+  const draftLastObservedRef = useRef<string | null>(null);
+  const draftProgrammaticChangeRef = useRef(false);
+  const draftInputRef = useRef(false);
+  const draftFormChangedRef = useRef(false);
+  const currentDraftTokenRef = useRef(token);
+  currentDraftTokenRef.current = token;
   const {
     snapshot: formulaSnapshot,
     isLoading: isFormulaLoading,
@@ -927,6 +949,9 @@ export default function ConsultationPage() {
 
   // Extended History Fields
   const [isExtendedHistoryOpen, setIsExtendedHistoryOpen] = useState(false);
+  const [extendedHistoryRecorded, setExtendedHistoryRecorded] = useState(false);
+  const extendedHistoryEditedRef = useRef(false);
+  const extendedHistoryAppliedForRef = useRef<string | null>(null);
   const bindExtendedHistoryModalScroll = useLenisNestedScroll();
   const [lifestyleHistory, setLifestyleHistory] = useState(() => parseLifestyleHistory(app?.lifestyle_history));
   const [occupation, setOccupation] = useState<string>(app?.occupation || "");
@@ -985,6 +1010,8 @@ export default function ConsultationPage() {
     setIsSubmitting(false);
     setAutofillNotice('');
     setLastVisitAutofill(null);
+    setExtendedHistoryRecorded(false);
+    extendedHistoryEditedRef.current = false;
     setLoadedAppointmentId(null);
     autofillDoneRef.current = null;
     setIsReadOnly(false);
@@ -1171,16 +1198,23 @@ export default function ConsultationPage() {
     const fetchAppointmentDetail = async () => {
       if (!appointmentId) return;
 
+      const draftKey = draftOpenKey;
+      const requestDraft = draftRemoteRead?.key !== draftKey;
+      let draftRead: ConsultDraftRead = { available: false };
+      let extendedHistory: Record<string, unknown> | null = null;
+
       try {
         const res = await fetch(
-          `/api/v1/doctors/appointments/${appointmentId}`,
+          `/api/v1/doctors/appointments/${appointmentId}${requestDraft ? '?include_consultation_draft=true&include_extended_history=true' : ''}`,
           {
-            headers: { Authorization: `Bearer ${token}` }, signal: detailController.signal,
+            headers: { Authorization: `Bearer ${token}` }, signal: detailController.signal, cache: 'no-store',
           },
         );
         const result = await res.json();
         if (detailController.signal.aborted) return;
         if (result.success && result.data) {
+          draftRead = result.data.draft_sync || { available: false };
+          extendedHistory = result.data.extended_history_prefill || null;
           setLoadedAppointmentId(Number(result.data.appointment_id));
           setAppointmentDetail(result.data);
           if (Array.isArray(result.data.follow_up_chain)) {
@@ -1225,13 +1259,15 @@ export default function ConsultationPage() {
                 prev.trim() ? prev : incomingWeight,
               );
             }
-            setOccupation((prev) => prev || result.data.occupation || "");
             setHistoryPresentIllness((prev) => prev || result.data.history_present_illness || "");
-            setHistoryPastIllness((prev) => prev || result.data.history_past_illness || "");
-            setFamilyHistory((prev) => prev || result.data.family_history || "");
-            setAllergiesHistory((prev) => prev || result.data.allergies_history || "");
-            setGynecologicalHistory((prev) => prev || result.data.gynecological_history || "");
-            setPersonalSocialHistory((prev) => prev || result.data.personal_social_history || "");
+            if (!extendedHistoryEditedRef.current && !initialAutofillDraftRef.current?.draft?.extendedHistoryRecorded && extendedHistoryAppliedForRef.current !== draftKey) {
+              setOccupation((prev) => prev || result.data.occupation || "");
+              setHistoryPastIllness((prev) => prev || result.data.history_past_illness || "");
+              setFamilyHistory((prev) => prev || result.data.family_history || "");
+              setAllergiesHistory((prev) => prev || result.data.allergies_history || "");
+              setGynecologicalHistory((prev) => prev || result.data.gynecological_history || "");
+              setPersonalSocialHistory((prev) => prev || result.data.personal_social_history || "");
+            }
             setGeneralExamination((prev) => prev || result.data.general_examination || "");
             setSystematicExamination((prev) => prev || result.data.systematic_examination || "");
             setDifferentialDiagnosis((prev) => prev || result.data.differential_diagnosis || "");
@@ -1249,6 +1285,8 @@ export default function ConsultationPage() {
         }
       } catch (err) {
         if (!detailController.signal.aborted) console.error("Failed to fetch appointment detail", err);
+      } finally {
+        if (requestDraft && !detailController.signal.aborted) setDraftRemoteRead(previous => previous?.key === draftKey ? previous : { key: draftKey, read: draftRead, extendedHistory });
       }
     };
 
@@ -1483,7 +1521,7 @@ export default function ConsultationPage() {
       fetchConsultation();
     }
     return () => detailController.abort();
-  }, [app, appointmentId, navigate, token, currentApp?.status, consultationReloadKey, shouldStartInEditMode, addToast]);
+  }, [app, appointmentId, navigate, token, currentApp?.status, consultationReloadKey, shouldStartInEditMode, addToast, draftOpenKey]);
 
   useEffect(() => {
     if (followUpChain.length === 0) {
@@ -1503,6 +1541,23 @@ export default function ConsultationPage() {
       previousCompletedVisit?.appointment_id || null,
     );
   }, [followUpChain, currentApp?.appointment_id]);
+
+  const applyReusableHistory = useCallback((history: ReusableConsultHistory) => {
+    setOccupation(history.occupation || "");
+    setHistoryPastIllness(history.historyPastIllness || "");
+    setFamilyHistory(history.familyHistory || "");
+    setAllergiesHistory(history.allergiesHistory || "");
+    setGynecologicalHistory(history.gynecologicalHistory || "");
+    setPersonalSocialHistory(history.personalSocialHistory || "");
+    setLifestyleHistory(parseLifestyleHistory(history.lifestyleHistory));
+    setExtendedHistoryRecorded(Boolean(history.extendedHistoryRecorded));
+  }, []);
+
+  const editReusableHistory = <T,>(setter: (value: T) => void, value: T) => {
+    extendedHistoryEditedRef.current = true;
+    setExtendedHistoryRecorded(true);
+    setter(value);
+  };
 
   const applyConsultDraftFields = useCallback((draft: ConsultDraftPayload) => {
       setChiefComplaints(draft.chiefComplaints || "");
@@ -1576,14 +1631,8 @@ export default function ConsultationPage() {
           : [{ test_name: "", amount: "" }],
       );
       setUniversalRemark(draft.universalRemark || "");
-      setOccupation(draft.occupation || "");
       setHistoryPresentIllness(draft.historyPresentIllness || "");
-      setHistoryPastIllness(draft.historyPastIllness || "");
-      setFamilyHistory(draft.familyHistory || "");
-      setAllergiesHistory(draft.allergiesHistory || "");
-      setGynecologicalHistory(draft.gynecologicalHistory || "");
-      setPersonalSocialHistory(draft.personalSocialHistory || "");
-      setLifestyleHistory(parseLifestyleHistory(draft.lifestyleHistory));
+      applyReusableHistory(draft);
       setGeneralExamination(draft.generalExamination || "");
       setSystematicExamination(draft.systematicExamination || "");
       setDifferentialDiagnosis(draft.differentialDiagnosis || "");
@@ -1594,7 +1643,7 @@ export default function ConsultationPage() {
       setFollowUpChainClosed(Boolean(draft.followUpChainClosed));
       setLastVisitAutofill(draft.lastVisitAutofill || null);
       restoredAutofillFormulaRef.current = draft.lastVisitAutofill ? draft.quickNumericInput.trim() : null;
-  }, []);
+  }, [applyReusableHistory]);
 
   // Restore per-appointment consultation drafts from localStorage.
   useEffect(() => {
@@ -1606,7 +1655,7 @@ export default function ConsultationPage() {
       return;
     }
 
-    if (consultDraftAppliedForRef.current === draftAppointmentId) {
+    if (consultDraftAppliedForRef.current === draftOpenKey) {
       return;
     }
 
@@ -1619,7 +1668,14 @@ export default function ConsultationPage() {
       return;
     }
 
-    consultDraftAppliedForRef.current = draftAppointmentId;
+    consultDraftAppliedForRef.current = draftOpenKey;
+    draftLastObservedRef.current = null;
+    draftSyncForcePendingRef.current = false;
+    draftSyncFirstObservationRef.current = false;
+    draftProgrammaticChangeRef.current = false;
+    draftInputRef.current = false;
+    draftFormChangedRef.current = false;
+    draftLocalMetaRef.current = undefined;
 
     if (isCompleted || isReadOnly) {
       clearConsultDraft(user.id, draftAppointmentId);
@@ -1627,7 +1683,11 @@ export default function ConsultationPage() {
       return;
     }
 
-    const draft = loadConsultDraft(user.id, draftAppointmentId);
+    const stored = loadConsultDraft(user.id, draftAppointmentId);
+    const identity = consultDraftIdentity(currentApp);
+    const knownContext = draftRemoteRead?.key === draftOpenKey ? draftRemoteRead.read.context : undefined;
+    const draft = stored && isDraftForIdentity(stored, identity, knownContext) ? stored : null;
+    draftLocalMetaRef.current = draft?.sync || { identity, pending: Boolean(draft && hasMeaningfulConsultDraft(draft, currentApp)) };
     initialAutofillDraftRef.current = { appointmentId: draftAppointmentId, draft };
     if (draft) {
       applyConsultDraftFields({ ...draft, lifestyleHistory: draft.lifestyleHistory ?? parseLifestyleHistory(app?.lifestyle_history) });
@@ -1644,6 +1704,7 @@ export default function ConsultationPage() {
     setConsultDraftReadyToken((token) => token + 1);
   }, [
     user?.id,
+    draftOpenKey,
     normalizedRouteAppointmentId,
     currentApp?.appointment_id,
     currentApp?.status,
@@ -1652,20 +1713,69 @@ export default function ConsultationPage() {
     applyConsultDraftFields,
   ]);
 
+  // Read the server draft only at opening. The existing local draft is restored first,
+  // and a late response cannot replace input already entered in this form.
+  useEffect(() => {
+    const id = Number(currentApp?.appointment_id || 0);
+    if (!user?.id || !id || !token || !consultDraftHydratedRef.current ||
+        draftFieldsAppointmentId !== id || draftRemoteRead?.key !== draftOpenKey || draftRemoteReadyKey === draftOpenKey) return;
+
+    const read = draftRemoteRead.read;
+    const identity = consultDraftIdentity(currentApp);
+    const context = read.context;
+    if (read.available && read.eligible && context && context.startsWith(`${identity}:`)) {
+      const local = initialAutofillDraftRef.current?.draft || null;
+      const edited = draftInputRef.current || draftFormChangedRef.current;
+      // A transferred booking must never receive the previous patient's cached fields.
+      const { matches, restoreServer, forcePending } = resolveConsultDraftOpening(local, identity, context,
+        Boolean(read.draft), hasMeaningfulConsultDraft(local, currentApp), edited, draftFormChangedRef.current);
+      let chosen = matches ? local : null;
+      if (restoreServer && read.draft) {
+        chosen = { version: 1, appointmentId: id, updatedAt: Date.now(), ...read.draft.payload,
+          sync: { identity, context, pending: false, hasSnapshot: true } };
+        applyConsultDraftFields(chosen);
+      } else if (!matches) {
+        clearConsultDraft(user.id, id);
+        const blank = buildLastVisitConsultDraft({ consultation: currentApp, source: {} }, currentApp);
+        delete blank.lastVisitAutofill;
+        applyConsultDraftFields(blank);
+      }
+      initialAutofillDraftRef.current = { appointmentId: id, draft: chosen };
+      const oldMutation = !edited && local?.sync?.context === context && local.sync.writerId && Number.isSafeInteger(local.sync.sequence)
+        ? { writerId: local.sync.writerId, sequence: Number(local.sync.sequence) } : undefined;
+      const session = new ConsultDraftSyncSession(user.id, id, token, context, identity,
+        Boolean(restoreServer || chosen?.sync?.hasSnapshot || forcePending), oldMutation);
+      draftSyncSessionRef.current = { key: draftOpenKey, session };
+      draftSyncForcePendingRef.current = forcePending;
+      draftSyncFirstObservationRef.current = true;
+      draftLocalMetaRef.current = { ...session.metadata(), pending: forcePending };
+      if (restoreServer || !matches) draftLastObservedRef.current = null;
+    }
+    setDraftRemoteReadyKey(draftOpenKey);
+  }, [currentApp, user?.id, token, draftFieldsAppointmentId, consultDraftReadyToken, draftRemoteRead,
+    draftRemoteReadyKey, draftOpenKey, applyConsultDraftFields]);
+
   // Only the initial blank draft may be filled. Never replace a saved draft or edits made while loading.
   useEffect(() => {
     const id = Number(currentApp?.appointment_id || 0);
-    const key = `${user?.id}:${id}`;
+    const key = draftOpenKey;
     if (!token || !user?.id || !id || loadedAppointmentId !== id || !isAppointmentContextReady ||
-        !consultDraftReadyToken || draftFieldsAppointmentId !== id || !consultDraftHydratedRef.current || isReadOnly ||
+        !consultDraftReadyToken || draftRemoteReadyKey !== draftOpenKey || draftFieldsAppointmentId !== id || !consultDraftHydratedRef.current || isReadOnly ||
         ['completed', 'cancelled'].includes(String(currentApp?.status || '').toLowerCase()) || autofillDoneRef.current === key) return;
     const saved = initialAutofillDraftRef.current;
     if (saved?.appointmentId !== id) return;
     setLastVisitAutofill(saved.draft?.lastVisitAutofill || null);
-    if (hasMeaningfulConsultDraft(saved.draft, currentApp)) {
+    if (saved.draft?.sync?.hasSnapshot || hasMeaningfulConsultDraft(saved.draft, currentApp)) {
       autofillDoneRef.current = key;
       setAutofillNotice('Saved draft restored. Last visit did not overwrite your work.');
       return;
+    }
+    const sourceHistory = draftRemoteRead?.key === key ? draftRemoteRead.extendedHistory : null;
+    const carriedHistory = sourceHistory && !extendedHistoryEditedRef.current
+      ? buildExtendedHistoryPrefill(sourceHistory, currentApp) : null;
+    if (carriedHistory && extendedHistoryAppliedForRef.current !== key) {
+      extendedHistoryAppliedForRef.current = key;
+      applyReusableHistory(carriedHistory);
     }
     const controller = new AbortController();
     const revision = autofillEditRef.current.revision;
@@ -1682,11 +1792,13 @@ export default function ConsultationPage() {
       autofillDoneRef.current = key;
       if (!result.data.enabled) { setAutofillNotice(''); return; }
       if (!result.data.source || !result.data.consultation) { setAutofillNotice('No previous completed visit found for this patient / family member.'); return; }
-      if (revision !== 0 || autofillEditRef.current.revision !== revision) {
+      if (revision !== 0 || autofillEditRef.current.revision !== revision || extendedHistoryEditedRef.current) {
         setAutofillNotice('Auto-fill skipped because you started editing. Your entries are unchanged.');
         return;
       }
-      applyConsultDraftFields(buildLastVisitConsultDraft(result.data, currentApp));
+      draftProgrammaticChangeRef.current = true;
+      const fullDraft = buildLastVisitConsultDraft(result.data, currentApp);
+      applyConsultDraftFields(carriedHistory ? { ...fullDraft, ...carriedHistory } : fullDraft);
       setAutofillNotice('Last visit copied. Review all details, medicines and tests before completing.');
     }).catch(() => {
       if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
@@ -1698,7 +1810,8 @@ export default function ConsultationPage() {
     });
     return () => { window.clearTimeout(timeout); controller.abort(); setIsAutofillLoading(false); };
   }, [token, user?.id, appointmentId, currentApp, loadedAppointmentId, isAppointmentContextReady,
-    consultDraftReadyToken, draftFieldsAppointmentId, isReadOnly, applyConsultDraftFields]);
+    consultDraftReadyToken, draftFieldsAppointmentId, isReadOnly, applyConsultDraftFields, applyReusableHistory,
+    draftRemoteRead, draftRemoteReadyKey, draftOpenKey]);
 
   // Persist in-progress consultation drafts per appointment.
   useEffect(() => {
@@ -1755,6 +1868,7 @@ export default function ConsultationPage() {
       gynecologicalHistory,
       personalSocialHistory,
       lifestyleHistory,
+      ...(extendedHistoryRecorded ? { extendedHistoryRecorded: true } : {}),
       generalExamination,
       systematicExamination,
       differentialDiagnosis,
@@ -1766,19 +1880,45 @@ export default function ConsultationPage() {
       lastVisitAutofill,
     };
 
+    const identity = consultDraftIdentity(currentApp);
+    const snapshot = JSON.stringify(payload);
+    const changed = draftLastObservedRef.current !== null && draftLastObservedRef.current !== snapshot;
+    const editIntent = autofillEditRef.current.revision > 0 || draftProgrammaticChangeRef.current;
+    if (changed && editIntent) draftFormChangedRef.current = true;
+    draftLastObservedRef.current = snapshot;
+    const syncSession = draftRemoteReadyKey === draftOpenKey && draftSyncSessionRef.current?.key === draftOpenKey
+      ? draftSyncSessionRef.current.session : null;
+    if (syncSession) {
+      const forcePending = draftSyncForcePendingRef.current || (draftSyncFirstObservationRef.current && Boolean(draftLocalMetaRef.current?.pending));
+      draftLocalMetaRef.current = syncSession.observe(payload, changed && editIntent, forcePending);
+      draftSyncForcePendingRef.current = false;
+      draftSyncFirstObservationRef.current = false;
+    } else {
+      const prior = draftLocalMetaRef.current?.identity === identity ? draftLocalMetaRef.current : undefined;
+      const pending = Boolean(prior?.pending || (changed && editIntent));
+      draftLocalMetaRef.current = { ...prior, identity, pending, hasSnapshot: Boolean(prior?.hasSnapshot || pending) };
+      if (changed && editIntent) {
+        delete draftLocalMetaRef.current.writerId;
+        delete draftLocalMetaRef.current.sequence;
+      }
+    }
+
     latestConsultDraftRef.current = {
       doctorId: user.id,
       appointmentId: draftAppointmentId,
       payload,
+      sync: draftLocalMetaRef.current,
     };
 
     const timer = window.setTimeout(() => {
-      saveConsultDraft(user.id, draftAppointmentId, payload);
+      saveConsultDraft(user.id, draftAppointmentId, payload, syncSession?.metadata() || draftLocalMetaRef.current);
     }, 400);
 
     return () => window.clearTimeout(timer);
   }, [
     consultDraftReadyToken,
+    draftRemoteReadyKey,
+    draftOpenKey,
     draftFieldsAppointmentId,
     user?.id,
     normalizedRouteAppointmentId,
@@ -1820,6 +1960,7 @@ export default function ConsultationPage() {
     gynecologicalHistory,
     personalSocialHistory,
     lifestyleHistory,
+    extendedHistoryRecorded,
     generalExamination,
     systematicExamination,
     differentialDiagnosis,
@@ -1831,18 +1972,66 @@ export default function ConsultationPage() {
     lastVisitAutofill,
   ]);
 
-  // Flush the latest draft when leaving the consult page or switching appointments.
+  // Preserve the existing local flush and hand the latest changed snapshot to the server
+  // without blocking navigation. A browser refresh/close also gets a best-effort flush.
   useEffect(() => {
-    return () => {
+    const flush = () => {
       const latest = latestConsultDraftRef.current;
-      if (!latest) return;
-      saveConsultDraft(
-        latest.doctorId,
-        latest.appointmentId,
-        latest.payload,
-      );
+      const session = draftSyncSessionRef.current?.key === draftOpenKey ? draftSyncSessionRef.current.session : null;
+      if (latest) saveConsultDraft(latest.doctorId, latest.appointmentId, latest.payload, session?.metadata() || latest.sync);
+      session?.flush();
     };
-  }, [appointmentId]);
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    let disposed = false;
+    let recovering = false;
+    const onOnline = async () => {
+      if (draftSyncSessionRef.current?.key === draftOpenKey) {
+        draftSyncSessionRef.current.session.reconnect();
+        return;
+      }
+      const latest = latestConsultDraftRef.current;
+      const authToken = currentDraftTokenRef.current;
+      if (disposed || recovering || !latest?.sync?.pending || !authToken) return;
+      recovering = true;
+      try {
+        const response = await fetch(`/api/v1/doctors/appointments/${latest.appointmentId}?include_consultation_draft=true`, {
+          headers: { Authorization: `Bearer ${authToken}` }, cache: 'no-store',
+        });
+        const result = await response.json();
+        const read: ConsultDraftRead | undefined = result.data?.draft_sync;
+        const current = latestConsultDraftRef.current;
+        if (disposed || draftSyncSessionRef.current?.key === draftOpenKey || !response.ok || !read?.eligible || !read.context ||
+            !current?.sync?.pending || current.appointmentId !== latest.appointmentId || current.doctorId !== latest.doctorId ||
+            !read.context.startsWith(`${current.sync.identity}:`) || (current.sync.context && current.sync.context !== read.context) ||
+            (!current.sync.context && read.context.split(':').at(-1) !== '0')) return;
+        const mutation = current.sync.writerId && Number.isSafeInteger(current.sync.sequence)
+          ? { writerId: current.sync.writerId, sequence: Number(current.sync.sequence) } : undefined;
+        const session = new ConsultDraftSyncSession(current.doctorId, current.appointmentId, authToken, read.context,
+          current.sync.identity, true, mutation);
+        draftSyncSessionRef.current = { key: draftOpenKey, session };
+        current.sync = session.observe(current.payload, false, true);
+        draftLocalMetaRef.current = current.sync;
+        saveConsultDraft(current.doctorId, current.appointmentId, current.payload, current.sync);
+        session.flush();
+      } catch { /* Existing local draft stays available if reconnect fails. */ }
+      finally { recovering = false; }
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      disposed = true;
+      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+      if (draftSyncSessionRef.current?.key === draftOpenKey) {
+        draftSyncSessionRef.current.session.close();
+        draftSyncSessionRef.current = null;
+      }
+      latestConsultDraftRef.current = null;
+    };
+  }, [draftOpenKey]);
 
   const [focusTrigger, setFocusTrigger] = useState<{
     type: "med" | "other" | "other-variant" | "test";
@@ -2658,6 +2847,8 @@ export default function ConsultationPage() {
       if (controller.signal.aborted || repeatContextRef.current.appointmentId !== targetAppointmentId
         || repeatContextRef.current.token !== context.token || !repeatContextRef.current.editable) return;
 
+      draftProgrammaticChangeRef.current = true;
+
       const numericMedicines: MedicationEntry[] = [];
       const textMedicineDrafts: OtherMedEntry[] = [];
 
@@ -3065,6 +3256,20 @@ export default function ConsultationPage() {
       return;
     }
 
+    const draftSession = draftSyncSessionRef.current?.key === draftOpenKey ? draftSyncSessionRef.current.session : null;
+    const visibleIdentity = consultDraftIdentity(currentApp);
+    const latest = latestConsultDraftRef.current;
+    const draftContext = !isEditingCompletedConsultation && (draftSession?.context || draftLocalMetaRef.current?.context);
+    const receivedContext = draftRemoteRead?.key === draftOpenKey ? draftRemoteRead.read.context : undefined;
+    if (!isEditingCompletedConsultation && receivedContext && !receivedContext.startsWith(`${visibleIdentity}:`)) {
+      addToast('Appointment changed. Reopen the consultation before saving.', 'error');
+      return;
+    }
+    if (latest?.appointmentId === submissionAppointmentId) {
+      saveConsultDraft(latest.doctorId, latest.appointmentId, latest.payload, draftSession?.metadata() || latest.sync);
+    }
+    draftSession?.suspend();
+
     setIsSubmitting(true);
 
     try {
@@ -3207,6 +3412,7 @@ export default function ConsultationPage() {
 
       const payload = {
         appointment_id: submissionAppointmentId,
+        ...(draftContext && draftContext.startsWith(`${visibleIdentity}:`) ? { consultation_draft_context: draftContext } : {}),
         symptoms: finalSymptoms,
         diagnosis: finalDiagnosis,
         treatment_advice: finalTreatmentAdvice,
@@ -3241,6 +3447,7 @@ export default function ConsultationPage() {
         gynecological_history: gynecologicalHistory.trim() || null,
         personal_social_history: personalSocialHistory.trim() || null,
         lifestyle_history: hasLifestyleHistory(lifestyleHistory) ? lifestyleHistory : null,
+        ...(extendedHistoryRecorded ? { extended_history_recorded: true } : {}),
         general_examination: generalExamination.trim() || null,
         systematic_examination: systematicExamination.trim() || null,
         differential_diagnosis: differentialDiagnosis.trim() || null,
@@ -3271,6 +3478,8 @@ export default function ConsultationPage() {
       const result = await response.json();
 
       if (result.success) {
+        draftSyncSessionRef.current?.session.discard();
+        latestConsultDraftRef.current = null;
         clearConsultDraft(user?.id, submissionAppointmentId);
         if (isEditingCompletedConsultation) {
           addToast("Consultation changes saved successfully", "success");
@@ -3287,6 +3496,7 @@ export default function ConsultationPage() {
     } catch (err) {
       addToast("A network error occurred. Please try again.", "error");
     } finally {
+      draftSession?.resume();
       setIsSubmitting(false);
     }
   };
@@ -3358,6 +3568,7 @@ export default function ConsultationPage() {
       const fetchedVisits = await loadPrescriptionTimeline({
         token,
         patientId,
+        branchId: "all",
         familyMemberId:
           currentApp?.booked_for_type === "FAMILY_MEMBER"
             ? currentApp?.fk_patient_family_member_id
@@ -3542,7 +3753,7 @@ export default function ConsultationPage() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pt-6 pb-12 consultation-form-override"
-      onInputCapture={() => { autofillEditRef.current.revision += 1; }}
+      onInputCapture={() => { autofillEditRef.current.revision += 1; draftInputRef.current = true; }}
       onPointerDownCapture={() => { autofillEditRef.current.revision += 1; }}
       onKeyDownCapture={event => { if (event.key === 'Enter' || event.key === ' ') autofillEditRef.current.revision += 1; }}>
       {!isReadOnly && String(currentApp.status).toLowerCase() !== 'completed' && autofillNotice && (
@@ -4776,7 +4987,8 @@ export default function ConsultationPage() {
                           "Basic & Lifestyle",
                         )}
                       </label>
-                      <LifestyleHistoryFields value={lifestyleHistory} onChange={setLifestyleHistory} disabled={isReadOnly} familyNotes={familyHistory} onFamilyNotesChange={setFamilyHistory} />
+                      <LifestyleHistoryFields value={lifestyleHistory} onChange={value => editReusableHistory(setLifestyleHistory, value)}
+                        disabled={isReadOnly} familyNotes={familyHistory} onFamilyNotesChange={value => editReusableHistory(setFamilyHistory, value)} />
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                           <label className="text-[10px] font-black text-gray-700 uppercase tracking-widest mb-1.5 block">
@@ -4786,7 +4998,7 @@ export default function ConsultationPage() {
                             type="text"
                             disabled={isReadOnly}
                             value={occupation}
-                            onChange={(e) => setOccupation(e.target.value)}
+                            onChange={e => editReusableHistory(setOccupation, e.target.value)}
                             className="w-full h-10 px-3 bg-white border border-gray-200 rounded-lg focus:border-[#549E9E] focus:ring-4 focus:ring-[#549E9E]/10 outline-none text-sm font-bold text-gray-800 disabled:opacity-80"
                             placeholder={t(
                               "consultation_modal.occupation_placeholder",
@@ -4805,9 +5017,7 @@ export default function ConsultationPage() {
                             type="text"
                             disabled={isReadOnly}
                             value={personalSocialHistory}
-                            onChange={(e) =>
-                              setPersonalSocialHistory(e.target.value)
-                            }
+                            onChange={e => editReusableHistory(setPersonalSocialHistory, e.target.value)}
                             className="w-full h-10 px-3 bg-white border border-gray-200 rounded-lg focus:border-[#549E9E] focus:ring-4 focus:ring-[#549E9E]/10 outline-none text-sm font-bold text-gray-800 disabled:opacity-80"
                             placeholder={t(
                               "consultation_modal.personal_history_placeholder",
@@ -4858,9 +5068,7 @@ export default function ConsultationPage() {
                           <textarea
                             disabled={isReadOnly}
                             value={historyPastIllness}
-                            onChange={(e) =>
-                              setHistoryPastIllness(e.target.value)
-                            }
+                            onChange={e => editReusableHistory(setHistoryPastIllness, e.target.value)}
                             rows={2}
                             className="w-full p-3 bg-white border border-gray-200 rounded-lg focus:border-[#549E9E] focus:ring-4 focus:ring-[#549E9E]/10 outline-none text-sm font-bold text-gray-800 disabled:opacity-80 resize-none"
                             placeholder={t(
@@ -4879,9 +5087,7 @@ export default function ConsultationPage() {
                           <textarea
                             disabled={isReadOnly}
                             value={allergiesHistory}
-                            onChange={(e) =>
-                              setAllergiesHistory(e.target.value)
-                            }
+                            onChange={e => editReusableHistory(setAllergiesHistory, e.target.value)}
                             rows={2}
                             className="w-full p-3 bg-white border border-gray-200 rounded-lg focus:border-[#549E9E] focus:ring-4 focus:ring-[#549E9E]/10 outline-none text-sm font-bold text-gray-800 disabled:opacity-80 resize-none"
                             placeholder={t(
@@ -4912,9 +5118,7 @@ export default function ConsultationPage() {
                           <textarea
                             disabled={isReadOnly}
                             value={gynecologicalHistory}
-                            onChange={(e) =>
-                              setGynecologicalHistory(e.target.value)
-                            }
+                            onChange={e => editReusableHistory(setGynecologicalHistory, e.target.value)}
                             rows={2}
                             className="w-full p-3 bg-white border border-gray-200 rounded-lg focus:border-[#549E9E] focus:ring-4 focus:ring-[#549E9E]/10 outline-none text-sm font-bold text-gray-800 disabled:opacity-80 resize-none"
                             placeholder={t(

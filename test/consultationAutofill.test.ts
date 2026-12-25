@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLastVisitConsultDraft, hasMeaningfulConsultDraft } from '../src/utils/consultationAutofill.ts';
+import { buildExtendedHistoryPrefill, buildLastVisitConsultDraft, hasMeaningfulConsultDraft } from '../src/utils/consultationAutofill.ts';
 const source = { consultation_id: 8, appointment_date: '2026-11-03', branch_name: 'Devendra Nagar' };
 const consultation = {
   symptoms: 'Headache', diagnosis: 'Migraine', treatment_advice: 'Findings', medication_duration_days: 7,
@@ -8,7 +8,8 @@ const consultation = {
   oxygen_saturation: '98%', blood_pressure: '120/80', patient_height: '158 cm', patient_weight: '54kg',
   occupation: 'Teacher', history_present_illness: 'Since Monday', history_past_illness: 'Old history',
   family_history: 'Family note', allergies_history: 'Peanuts', gynecological_history: 'History',
-  personal_social_history: 'Personal history', lifestyle_history: { sleep_disturbed: 'YES', family_history: 'YES', father_details: 'Diabetes' },
+  personal_social_history: 'Personal history', lifestyle_history: { sleep_disturbed: 'YES', appetite_disturbed: 'NO', irritable_nature: 'YES',
+    family_history: 'YES', father_details: 'Diabetes', stress: 'YES', stress_details: 'Work', overthinking: 'YES', overthinking_details: 'Family' },
   general_examination: 'General', systematic_examination: 'Systemic', differential_diagnosis: 'Differential',
   follow_up: 'Review', mental_mind_status: 'Anxious', disease: 'Pain', universal_remark: 'After food',
   is_repeat: true, repeat_months: 1, is_same: false, follow_up_chain_closed: true, repeated_from_consultation_id: 4,
@@ -33,7 +34,9 @@ test('maps every clinical section, dosage and custom follow-up without changing 
   assert.equal(draft.medications[0].amount, '75.00'); assert.equal(draft.otherMedications[0].quantity, 2);
   assert.equal(draft.otherMedications[0].manualUnitPrice, 60); assert.equal(draft.otherMedications[0].selectedVariant?.label, '30ml');
   for (const field of ['occupation','historyPresentIllness','historyPastIllness','familyHistory','allergiesHistory','gynecologicalHistory','personalSocialHistory','generalExamination','systematicExamination','differentialDiagnosis','followUp','mentalMindStatus','disease']) assert.ok(draft[field as keyof typeof draft]);
-  assert.equal(draft.lifestyleHistory?.father_details, 'Diabetes'); assert.equal(draft.lifestyleHistory?.sleep_disturbed, 'YES');
+  assert.equal(draft.lifestyleHistory?.father_details, 'Diabetes'); assert.equal(draft.lifestyleHistory?.sleep_disturbed, 'BAD');
+  assert.equal(draft.lifestyleHistory?.appetite_disturbed, 'GOOD'); assert.equal(draft.lifestyleHistory?.irritable_nature, 'IRRITABLE');
+  assert.equal(draft.lifestyleHistory?.stress_details, 'Work'); assert.equal(draft.lifestyleHistory?.overthinking_details, 'Family');
   assert.equal(draft.heightUnit, 'cm'); assert.equal(draft.heightValue, '158'); assert.equal(draft.o2Value, '98'); assert.equal(draft.weightValue, '54');
   assert.equal(draft.lastVisitAutofill?.branch_name, 'Devendra Nagar'); assert.equal(JSON.stringify(consultation), original);
 });
@@ -63,4 +66,22 @@ test('blank opening drafts allow prefill; existing clinical work and intentional
 test('legacy embedded diagnosis is restored once without including it in findings', () => {
   const draft = buildLastVisitConsultDraft({ source, consultation: { treatment_advice: 'Diagnosis: Old diagnosis\n\nClinical findings', medication_duration_days: 15, follow_up_after_days: 30 } });
   assert.equal(draft.diagnosis, 'Old diagnosis'); assert.equal(draft.treatmentNotes, 'Clinical findings'); assert.equal(draft.followUpPreset, '30'); assert.equal(draft.customFollowUpDays, '');
+});
+
+test('independent history carries only reusable fields, maps legacy answers and keeps current booking notes', () => {
+  const history = buildExtendedHistoryPrefill({ ...consultation, allergies_history: null }, { occupation: 'Updated at reception' });
+  assert.equal(history.occupation, 'Updated at reception');
+  assert.equal(history.historyPastIllness, 'Old history');
+  assert.equal(history.allergiesHistory, '');
+  assert.equal(history.lifestyleHistory?.sleep_disturbed, 'BAD');
+  assert.equal(history.lifestyleHistory?.appetite_disturbed, 'GOOD');
+  assert.equal(history.lifestyleHistory?.stress_details, 'Work');
+  assert.equal(history.extendedHistoryRecorded, true);
+  for (const field of ['historyPresentIllness', 'generalExamination', 'investigations', 'medications', 'diagnosis']) assert.equal(field in history, false);
+  const cleared = buildExtendedHistoryPrefill({ lifestyle_history: null }, {});
+  assert.equal(cleared.extendedHistoryRecorded, false);
+  assert.equal(cleared.allergiesHistory, '');
+  const blank = buildLastVisitConsultDraft({ consultation: {}, source: {} });
+  delete blank.lastVisitAutofill;
+  assert.equal(hasMeaningfulConsultDraft({ ...blank, extendedHistoryRecorded: true }), true);
 });

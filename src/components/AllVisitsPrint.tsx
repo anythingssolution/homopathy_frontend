@@ -205,7 +205,6 @@ export default function AllVisitsPrint({ patient, visits, lang = 'en' }: AllVisi
                     year: 'numeric',
                     ...(hasRecordedTime ? { hour: '2-digit', minute: '2-digit' } : {}),
                   }) : 'N/A';
-                  const auid = visitItem.auid || details.auid;
                   const visitPatientName = appointment.patient_full_name || details.patient_full_name || visitItem.patient_full_name;
                   const showVisitPatientName = visitPatientName
                     && patient?.full_name
@@ -279,11 +278,6 @@ export default function AllVisitsPrint({ patient, visits, lang = 'en' }: AllVisi
                           <span className="font-bold text-[#1a2b4c]">
                             {formattedVisitDate}
                           </span>
-                          {auid && (
-                            <span className="font-mono text-gray-500 text-[9px] bg-white px-1.5 py-0.5 rounded-xs border border-gray-200">
-                              {auid}
-                            </span>
-                          )}
                           <span className="font-black uppercase tracking-wider text-[#549E9E]">
                             {visitItem.treatment_name || details.treatment_name || appointment.treatment_name || "Consultation"}
                           </span>

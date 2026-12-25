@@ -5,19 +5,36 @@ import { deriveManualUnitPrice } from './otherMedicinePricing';
 import { parseLifestyleHistory, hasLifestyleHistory } from '../components/dashboard/history/LifestyleHistoryFields';
 
 const text = (value: unknown) => value == null ? '' : String(value);
-const historyFields = {
-  occupation: 'occupation', historyPresentIllness: 'history_present_illness',
+const reusableHistoryFields = {
+  occupation: 'occupation',
   historyPastIllness: 'history_past_illness', familyHistory: 'family_history',
   allergiesHistory: 'allergies_history', gynecologicalHistory: 'gynecological_history',
-  personalSocialHistory: 'personal_social_history', generalExamination: 'general_examination',
+  personalSocialHistory: 'personal_social_history',
+} as const;
+const historyFields = {
+  ...reusableHistoryFields, historyPresentIllness: 'history_present_illness', generalExamination: 'general_examination',
   systematicExamination: 'systematic_examination', differentialDiagnosis: 'differential_diagnosis',
   followUp: 'follow_up', mentalMindStatus: 'mental_mind_status', disease: 'disease',
 } as const;
 
+export type ReusableConsultHistory = Pick<ConsultDraftPayload,
+  keyof typeof reusableHistoryFields | 'lifestyleHistory' | 'extendedHistoryRecorded'>;
+
+export function buildExtendedHistoryPrefill(history: Record<string, unknown>, booking: Record<string, unknown>): ReusableConsultHistory {
+  const textFields = Object.entries(reusableHistoryFields).map(([field, column]) =>
+    [field, text(booking[column]).trim() ? text(booking[column]) : text(history[column])]);
+  const lifestyleHistory = parseLifestyleHistory(history.lifestyle_history);
+  return {
+    ...Object.fromEntries(textFields) as Pick<ConsultDraftPayload, keyof typeof reusableHistoryFields>,
+    lifestyleHistory,
+    extendedHistoryRecorded: hasLifestyleHistory(lifestyleHistory) || textFields.some(([, value]) => value.trim()),
+  };
+}
+
 // Blank drafts are also stored when a form is only opened. They must not prevent auto-fill.
 export function hasMeaningfulConsultDraft(draft: ConsultDraftPayload | null, booking: Record<string, any> = {}): boolean {
   if (!draft) return false;
-  if (draft.lastVisitAutofill || draft.medications.some(row => row.name.trim()) ||
+  if (draft.lastVisitAutofill || draft.extendedHistoryRecorded || draft.medications.some(row => row.name.trim()) ||
       draft.otherMedications.some(row => row.name.trim()) || draft.tests.some(row => row.test_name.trim()) ||
       draft.diagnosis.trim() || draft.treatmentNotes.trim() || draft.universalRemark.trim() || draft.quickNumericInput.trim() ||
       draft.hasNoAdvice || draft.isRepeat || draft.isSame || draft.followUpChainClosed || draft.repeatedFromConsultationId ||
