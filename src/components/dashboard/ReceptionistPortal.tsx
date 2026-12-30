@@ -1436,6 +1436,24 @@ export default function ReceptionistPortal() {
     }
   };
 
+  const renderExpiredFollowUpBadge = (appointment: any) => {
+    const hint = appointment?.follow_up_payment_hint;
+    if (["Completed", "Cancelled"].includes(appointment?.status) ||
+      hint?.is_follow_up !== true || hint?.should_charge_fee !== true ||
+      hint?.days_difference == null || hint?.free_days == null ||
+      Number(hint.days_difference) <= Number(hint.free_days)) return null;
+
+    return (
+      <span
+        title={`${hint.days_difference} days since previous visit · Free follow-up period: ${hint.free_days} days`}
+        className="inline-flex w-fit items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-bold leading-snug text-amber-800"
+      >
+        <AlertCircle size={12} className="shrink-0" aria-hidden="true" />
+        Free follow-up expired · Fee required
+      </span>
+    );
+  };
+
   const isPresentWithPendingDues = (appointment: any) =>
     Boolean(appointment?.checked_in_at) &&
     ["READY", "CALLED", "IN_PROGRESS"].includes(appointment?.queue_bucket) &&
@@ -1683,7 +1701,7 @@ export default function ReceptionistPortal() {
                               Pos #{getSessionQueuePosition(app)}
                             </span>
                           )}
-                          <span className="text-lg font-black text-[#549E9E]">
+                          <span className="whitespace-nowrap text-lg font-black text-[#549E9E]">
                             #{app.display_token_display ?? app.original_token_number ?? app.token_number ?? "-"}
                           </span>
                         </div>
@@ -1727,6 +1745,7 @@ export default function ReceptionistPortal() {
                                 {app.consultation_payment_status}
                               </span>
                             )}
+                            {renderExpiredFollowUpBadge(app)}
                           </div>
                           <div className="flex items-center justify-between mt-3">
                             <span className="text-[10px] font-bold text-gray-400">{app.treatment_name} • {app.start_time}-{app.end_time}</span>
@@ -1860,7 +1879,7 @@ export default function ReceptionistPortal() {
                                   Pos #{getSessionQueuePosition(app)}
                                 </span>
                               )}
-                              <span className="text-xl font-black text-[#549E9E]">
+                              <span className="whitespace-nowrap text-xl font-black text-[#549E9E]">
                                 #
                                 {app.display_token_display ??
                                   app.original_token_number ??
@@ -1989,6 +2008,7 @@ export default function ReceptionistPortal() {
                             </span>
                           </td>
                           <td className="px-5 py-4">
+                            <div className="flex flex-col items-start gap-1.5">
                             {app.consultation_payment_status ? (
                               <div className="flex flex-wrap items-center gap-1">
                                 <span
@@ -2011,6 +2031,8 @@ export default function ReceptionistPortal() {
                                 —
                               </span>
                             )}
+                            {renderExpiredFollowUpBadge(app)}
+                            </div>
                           </td>
                           <td className="px-4 py-4 text-right align-middle">
                             <div><ReceptionSourceAction appointmentId={app.appointment_id} /></div>

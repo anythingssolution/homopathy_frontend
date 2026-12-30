@@ -125,6 +125,14 @@ export default function AllVisitsPrint({ patient, visits, lang = 'en' }: AllVisi
                   const allMeds = consultation?.medications || details?.medications || [];
                   const isMedicinePurchase = ['DIRECT_MEDICINE', 'REPEAT_MEDICINE'].includes(String(visitItem.record_type || ''));
                   if (isMedicinePurchase) {
+                    // Collection records are built from bill items and arrive as TEXT,
+                    // so recognize bare numeric codes without reclassifying named products.
+                    const isCollectedNumeric = (medicine: any) => {
+                      const type = String(medicine.medicine_type || '').toUpperCase();
+                      return type === 'NUMERIC' || ((type === 'TEXT' || !type) && /^\d+$/.test(String(medicine.medicine_value || '').trim()));
+                    };
+                    const collectedNumeric = allMeds.filter(isCollectedNumeric);
+                    const collectedOther = allMeds.filter((medicine: any) => !isCollectedNumeric(medicine));
                     const purchaseDate = visitItem.event_at || visitItem.event_date || details.event_at;
                     const purchaseDateTime = purchaseDate
                       ? new Date(purchaseDate).toLocaleString('en-GB', {
@@ -155,7 +163,12 @@ export default function AllVisitsPrint({ patient, visits, lang = 'en' }: AllVisi
                               {isHi ? 'ली गई दवाइयाँ' : 'Medicines Collected'}
                             </h4>
                             <div className="space-y-1">
-                              {allMeds.length > 0 ? allMeds.map((medicine: any, index: number) => (
+                              {collectedNumeric.length > 0 && (
+                                <div className="text-[10px] font-mono font-bold text-gray-800 text-right">
+                                  {collectedNumeric.map((medicine: any) => formatPrescriptionMedicineText(medicine.medicine_value).toUpperCase()).join(',')}
+                                </div>
+                              )}
+                              {allMeds.length > 0 ? collectedOther.map((medicine: any, index: number) => (
                                 <div key={medicine.consultation_medication_id || index} className="flex items-start justify-end gap-3 text-[10px] font-bold text-gray-800 text-right">
                                   <div className="order-2">
                                     <span>{formatPrescriptionMedicineText(medicine.medicine_value).toUpperCase()}</span>

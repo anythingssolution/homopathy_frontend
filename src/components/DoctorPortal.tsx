@@ -1,3 +1,4 @@
+import { consultationPaymentDisplay, type ConsultationPaymentFields } from '../utils/consultationPaymentDisplay';
 import { formatPatientRegistration } from '../utils/patientRegistration';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
@@ -99,7 +100,7 @@ function DoctorMastersMenu({ compact = false }: { compact?: boolean }) {
   );
 }
 
-type DoctorAppointment = {
+type DoctorAppointment = ConsultationPaymentFields & {
   appointment_id: number;
   auid: string;
   fk_patient_id: number;
@@ -132,6 +133,8 @@ type DoctorAppointment = {
   patient_email: string | null;
   patient_mobile_no: string;
   patient_description: string | null;
+  patient_area_name?: string | null;
+  patient_city?: string | null;
   consultation_payment_status: string | null;
   consultation_collected_amount?: number | string | null;
   queue_status?: string;
@@ -174,6 +177,44 @@ type DoctorAppointment = {
     can_edit_before_dispense?: boolean;
     edit_lock_reason?: string | null;
   } | null;
+};
+
+const ConsultationPaymentBadge = ({ appointment }: { appointment: DoctorAppointment }) => {
+  const { t } = useTranslation();
+  const payment = consultationPaymentDisplay(appointment);
+  const amount = (value: number) => `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  if (payment.kind === 'unknown') return <span className="text-xs font-medium text-slate-400" title="Consultation payment details unavailable">—</span>;
+  const labels = {
+    paid: t('doctor_portal.fee.paid', 'Paid'), due: t('doctor_portal.fee.due', 'Due'),
+    follow_up: t('doctor_portal.fee.free_follow_up', 'Free Follow-up'),
+    discounted: t('doctor_portal.fee.discounted', 'Fully discounted'), free: t('doctor_portal.fee.no_fee', 'No fee'),
+  };
+  const colors = { paid: 'text-emerald-700', due: 'text-red-700', follow_up: 'text-sky-700', discounted: 'text-violet-700', free: 'text-slate-600' };
+  const mode = appointment.consultation_payment_mode;
+  const modeLabel = mode === 'CASH' ? 'Cash' : mode === 'ONLINE' ? 'Online' : mode === 'MIXED' ? 'Cash + Online' : '';
+  const heading = payment.kind === 'follow_up' ? t('doctor_portal.fee.free', 'Free') : amount(payment.amount!);
+  const status = payment.kind === 'follow_up' ? t('doctor_portal.fee.follow_up', 'Follow-up') : labels[payment.kind];
+  return <div className="flex min-h-10 flex-col justify-center gap-1 text-[10px] leading-snug" title="Consultation fee only">
+    <p className={`text-sm font-bold tabular-nums ${colors[payment.kind]}`}>{heading}</p>
+    <p className="font-medium text-slate-600">{status}{payment.kind === 'paid' && modeLabel && <span className="text-slate-500"> · {modeLabel}</span>}</p>
+    {payment.kind === 'paid' && payment.discount > 0 && <p className="text-slate-500">Discount {amount(payment.discount)}</p>}
+    {payment.kind === 'due' && Number(payment.paid) > 0 && <p className="text-slate-500">{amount(payment.paid!)} paid</p>}
+  </div>;
+};
+
+const PatientLocation = ({ appointment }: { appointment: DoctorAppointment }) => {
+  const area = appointment.patient_area_name?.trim().toUpperCase();
+  const city = appointment.patient_city?.trim().toUpperCase();
+  const phone = appointment.patient_mobile_no?.trim();
+  return area || city || phone ? (
+    <div className="min-w-0 space-y-1 leading-snug">
+      {(area || city) && <div className="break-words" title={[area, city].filter(Boolean).join(', ')}>
+        {area && <p className="line-clamp-2 text-xs font-semibold text-slate-700">{area}</p>}
+        {city && <p className={`${area ? 'mt-0.5 text-[11px] text-slate-500' : 'text-xs text-slate-700'} font-medium`}>{city}</p>}
+      </div>}
+      {phone && <p className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold tabular-nums text-slate-600"><Phone size={12} className="shrink-0 text-slate-400" aria-hidden="true" />{phone}</p>}
+    </div>
+  ) : <span className="text-xs text-slate-300">—</span>;
 };
 
 const isTerminalDoctorQueueItem = (appointment: DoctorAppointment) =>
@@ -1796,7 +1837,6 @@ export default function DoctorPortal() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-bold text-gray-400">{app.patient_mobile_no}</span>
                       <span className="inline-flex items-center gap-2 rounded-lg border border-[#549E9E]/25 bg-[#549E9E]/[0.08] px-3 py-1.5">
                         <span className="text-xs font-semibold text-slate-600">{t('doctor_portal.table.reg_no', 'Reg no')}:</span>
                         <span className="text-sm font-bold leading-5 tracking-normal tabular-nums text-[#174f51]">{formatPatientRegistration(app.patient_uuid)}</span>
@@ -1810,12 +1850,12 @@ export default function DoctorPortal() {
                           In: {new Date(app.checked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       )}
-                      <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-600 border-emerald-100" title="Collected consultation fee">
-                        {app.consultation_collected_amount != null
-                          ? `₹${Number(app.consultation_collected_amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-                          : '—'}
-                      </span>
+                      <ConsultationPaymentBadge appointment={app} />
                     </div>
+                    {(app.patient_area_name?.trim() || app.patient_city?.trim() || app.patient_mobile_no) && <div className="mt-2 flex items-start gap-1.5">
+                      <MapPin size={12} className="mt-0.5 shrink-0 text-[#549E9E]" aria-hidden="true" />
+                      <PatientLocation appointment={app} />
+                    </div>}
                     <div className="flex items-center justify-between mt-2.5">
                       <div className="flex items-center gap-3 text-[10px] font-bold text-gray-400">
                         <span className="flex items-center gap-1"><Calendar size={11} className="text-[#549E9E]" />{new Date(app.appointment_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</span>
@@ -1876,18 +1916,22 @@ export default function DoctorPortal() {
           </div>
           {/* === DESKTOP TABLE VIEW === */}
           <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-full">
+            <table className="w-full table-fixed text-left border-collapse min-w-[1120px]">
+              <colgroup>
+                {[5, 11, 14, 11, 14, 7, 11, 10, 8, 9].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+              </colgroup>
               <thead>
                 <tr className="bg-gray-50/50 text-nowrap">
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.token', 'Token')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.reg_no', 'Reg no')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.patient', 'Patient')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.treatment', 'Treatment')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.queue', 'Queue')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.date_slot', 'Date & Slot')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.status', 'Status')}</th>
-                  <th className="px-4 py-4 text-xs font-black text-gray-800 uppercase tracking-widest">{t('doctor_portal.table.payment', 'Payment')}</th>
-                  <th className="px-2 py-4 text-xs font-black text-gray-800 uppercase tracking-widest text-center w-[11rem] min-w-[11rem]">{t('doctor_portal.table.action', 'Action')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.token', 'Token')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.reg_no', 'Reg no')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.patient', 'Patient')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.treatment', 'Treatment')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.location', 'Location')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.queue', 'Queue')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.date_slot', 'Date & Slot')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.status', 'Status')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide">{t('doctor_portal.table.payment', 'Payment')}</th>
+                  <th className="px-2 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wide text-center">{t('doctor_portal.table.action', 'Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -1906,7 +1950,7 @@ export default function DoctorPortal() {
                       className={`${rowStyle.rowClass} transition-colors group cursor-pointer`}
                       onClick={() => setExpandedId(expandedId === app.appointment_id ? null : app.appointment_id)}
                     >
-                      <td className={`px-4 py-4 ${rowStyle.borderClass}`}>
+                      <td className={`px-2 py-3 ${rowStyle.borderClass}`}>
                         <div className="flex flex-col gap-1">
                           {getDoctorSessionQueuePosition(app) != null && (
                             <span
@@ -1930,18 +1974,18 @@ export default function DoctorPortal() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-2 py-3">
                         <div className="flex items-center gap-2">
-                          <span className="text-base font-bold leading-6 tracking-normal tabular-nums text-[#174f51] bg-[#549E9E]/[0.08] border border-[#549E9E]/25 px-3 py-2 rounded-lg whitespace-nowrap">{formatPatientRegistration(app.patient_uuid)}</span>
+                          <span className="text-sm font-bold leading-5 tracking-normal tabular-nums text-[#174f51] bg-[#549E9E]/[0.08] border border-[#549E9E]/25 px-2 py-1.5 rounded-lg whitespace-nowrap">{formatPatientRegistration(app.patient_uuid)}</span>
                           <button disabled={!app.patient_uuid} aria-label={`Copy ${t('doctor_portal.table.reg_no', 'Reg no')}`} title={`Copy ${t('doctor_portal.table.reg_no', 'Reg no')}`} onClick={(e) => { e.stopPropagation(); handleCopy(app.patient_uuid); }}
-                            className={`p-2 rounded-lg transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#549E9E] disabled:opacity-40 disabled:cursor-default ${copiedId === app.patient_uuid ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-50 text-slate-600 hover:bg-gray-200'}`}>
+                            className={`p-1.5 rounded-lg transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#549E9E] disabled:opacity-40 disabled:cursor-default ${copiedId === app.patient_uuid ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-50 text-slate-600 hover:bg-gray-200'}`}>
                             {copiedId === app.patient_uuid ? <Check size={16} /> : <Copy size={16} />}
                           </button>
                         </div>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-2 py-3">
                         <div>
-                          <p className="text-sm font-black text-[#2d8789] uppercase tracking-wide">
+                          <p className="text-sm font-bold text-[#2d8789] uppercase leading-snug">
                             {app.patient_full_name}
                             {app.booked_for_type === 'FAMILY_MEMBER' && (
                               <span className="ml-2 inline-block px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-600 border border-purple-100 text-[8px] font-black uppercase tracking-widest">
@@ -1949,57 +1993,51 @@ export default function DoctorPortal() {
                               </span>
                             )}
                           </p>
-                          <p className="text-[10px] text-gray-400 font-bold">
-                            {app.patient_mobile_no}
-                            {app.booked_for_type === 'FAMILY_MEMBER' && app.primary_patient_full_name && (
-                              <span className="text-gray-400"> (Account: {app.primary_patient_full_name})</span>
-                            )}
-                          </p>
+                          {app.booked_for_type === 'FAMILY_MEMBER' && app.primary_patient_full_name && (
+                            <p className="text-xs font-medium text-slate-600">Account: {app.primary_patient_full_name}</p>
+                          )}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <p className="text-xs font-black text-gray-700 uppercase tracking-wide">{app.treatment_name}</p>
+                      <td className="px-2 py-3">
+                        <p className="text-xs font-semibold text-slate-700 uppercase leading-snug">{app.treatment_name}</p>
                         {app.symptoms && <p className="text-[10px] text-gray-400 italic truncate max-w-[140px]">"{app.symptoms}"</p>}
                         {app.template_start_time && (
-                          <span className="text-xs font-black text-indigo-600 flex items-center gap-1 mt-0.5">
+                          <span className="whitespace-nowrap text-[11px] font-semibold text-indigo-600 flex items-center gap-1 mt-1">
                             <Clock size={12} className="text-indigo-500" />
                             Planned: {app.template_start_time}
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-2 py-3">
+                        <PatientLocation appointment={app} />
+                      </td>
+                      <td className="px-2 py-3">
                         <div className="flex flex-col gap-1">
                           <QueueBucketBadge bucket={app.queue_bucket} />
                           {app.checked_in_at && (
-                            <span className="text-xs font-black text-blue-600 mt-0.5">
+                            <span className="whitespace-nowrap text-[11px] font-semibold text-blue-600 mt-0.5">
                               In: {new Date(app.checked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-4 whitespace-nowrap">
+                      <td className="px-2 py-3 whitespace-nowrap">
                         <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-2 text-gray-800 font-black text-xs">
+                          <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs">
                             <Calendar size={13} className="text-[#549E9E]" />
                             {new Date(app.appointment_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                           </div>
-                          <div className="flex items-center gap-2 text-gray-400 text-[10px] font-bold uppercase tracking-widest">
+                          <div className="flex items-center gap-2 text-slate-500 text-[10px] font-medium uppercase tracking-wide">
                             <Clock size={13} />
                             {getLocalizedSlotName(app.slot_name)}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4"><StatusBadge status={app.status} /></td>
-                      <td className="px-4 py-4">
-                        {app.consultation_collected_amount != null ? (
-                          <span className="inline-block text-xs font-black px-2 py-0.5 rounded-md border bg-emerald-50 text-emerald-600 border-emerald-100" title="Collected consultation fee">
-                            ₹{Number(app.consultation_collected_amount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-gray-300 font-bold">—</span>
-                        )}
+                      <td className="px-2 py-3"><StatusBadge status={app.status} /></td>
+                      <td className="px-2 py-3">
+                        <ConsultationPaymentBadge appointment={app} />
                       </td>
-                      <td className="px-1.5 py-2 text-center w-[11rem] min-w-[11rem]">
+                      <td className="px-1.5 py-2 text-center">
                         {renderAppointmentActions(app)}
                       </td>
 
@@ -2007,7 +2045,7 @@ export default function DoctorPortal() {
 
                       expandedId === app.appointment_id && (
                         <motion.tr key={`details-${app.appointment_id}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                          <td colSpan={9} className="p-0">
+                          <td colSpan={10} className="p-0">
                             <motion.div
                               initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
                               className="overflow-hidden"

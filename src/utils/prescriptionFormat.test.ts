@@ -6,6 +6,24 @@ import { formatRepeatSameShortText, getRepeatSamePrintBlocks } from './prescript
 import PrescriptionPrint from '../components/PrescriptionPrint';
 import AllVisitsPrint from '../components/AllVisitsPrint';
 
+test('medicine collection print groups numeric medicines and keeps other medicines separate', () => {
+  const html = renderToStaticMarkup(React.createElement(AllVisitsPrint, {
+    patient: { patient_uuid: 'DTH_1', full_name: 'Test Patient' },
+    visits: [{ record_type: 'REPEAT_MEDICINE', event_at: '2026-12-29T10:00:00Z', details: {
+      medications: [
+        ...['24', '42', '123', '75'].map(medicine_value => ({ medicine_type: 'TEXT', medicine_value })),
+        { medicine_type: 'OTHER', medicine_value: 'DT 03/25 TAB', quantity: 2 },
+        { medicine_type: 'TEXT', medicine_value: '74Q B/2 - 30 ML' },
+      ],
+    } }], lang: 'en',
+  }));
+  assert.match(html, />24,42,123,75</);
+  assert.doesNotMatch(html, />24</);
+  assert.match(html, /DT 03\/25 TAB/);
+  assert.match(html, />74Q B\/2 - 30 ML</);
+  assert.match(html, /Qty/);
+});
+
 test('formatRepeatSameShortText formats month splits and single selections without labels', () => {
   assert.equal(
     formatRepeatSameShortText({ isSame: true, isRepeat: true, sameMonths: 1, repeatMonths: 2 }),
